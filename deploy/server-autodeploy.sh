@@ -14,7 +14,7 @@ cd "$APP_DIR"
 git fetch --prune origin
 git reset --hard origin/main
 
-docker pull "$IMAGE"
+timeout 600 docker pull "$IMAGE"
 
 container="$(docker compose --env-file "$ENV_FILE" ps -q app 2>/dev/null || true)"
 current=""
@@ -28,7 +28,7 @@ if [[ "$current" == "$latest" ]] && curl -fsS "$HEALTH_URL" >/dev/null 2>&1; the
     exit 0
 fi
 
-GALLERY_IMAGE="$IMAGE" docker compose --env-file "$ENV_FILE" up -d --no-build --remove-orphans
+GALLERY_IMAGE="$IMAGE" timeout 300 docker compose --env-file "$ENV_FILE" up -d --no-build --remove-orphans
 docker compose --env-file "$ENV_FILE" ps
 
 for _ in $(seq 1 45); do
