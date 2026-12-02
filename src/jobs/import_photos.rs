@@ -40,7 +40,7 @@ impl ImportPhotos {
         let mut failed = 0;
         let mut first_error: Option<String> = None;
 
-        while remaining_pages > 0 && imported + skipped + failed < requested {
+        'pages: while remaining_pages > 0 && imported + skipped + failed < requested {
             let photos = match gallery::fetch(run.source, run.search_query.as_deref(), page, PER_PAGE).await {
                 Ok(photos) => photos,
                 Err(error) => {
@@ -56,6 +56,8 @@ impl ImportPhotos {
             remaining_pages -= 1;
             let offset = std::mem::take(&mut skip);
 
+            let mut throttled = false;
+
             for photo in photos.into_iter().skip(offset) {
                 if imported + skipped + failed >= requested {
                     break;
@@ -65,10 +67,13 @@ impl ImportPhotos {
                     Ok(actions::photos::ImportOutcome::Imported) => imported += 1,
                     Ok(actions::photos::ImportOutcome::Skipped) => skipped += 1,
                     Err(error) => {
+                        let message = error.to_string();
+
                         failed += 1;
+                        throttled = message.contains("429 Too Many Requests");
 
                         if first_error.is_none() {
-                            first_error = Some(error.to_string());
+                            first_error = Some(message);
                         }
 
                         tracing::warn!(run = run.id, %error, "photo import failed");
@@ -81,6 +86,12 @@ impl ImportPhotos {
                     failed_count: failed,
                 })
                 .await?;
+            }
+
+            // The host is throttling this client; stop instead of failing every remaining
+            // result in the batch.
+            if throttled {
+                break 'pages;
             }
 
             page += 1;
@@ -116,8 +127,6 @@ async fn consumed_before(run: &ImportRun) -> laravel::Result<i64> {
 
     Ok(previous
         .iter()
-        .map(|run| {
-            i64::from(run.imported_count) + i64::from(run.skipped_count) + i64::from(run.failed_count)
-        })
+        .map(|run| i64::from(run.imported_count) + i64::from(run.skipped_count) + i64::from(run.failed_count))
         .sum())
 }

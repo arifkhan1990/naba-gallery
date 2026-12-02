@@ -1,5 +1,7 @@
+use laravel::cache;
 use laravel::model::create;
 use laravel::queue::{Queueable, job};
+use laravel::time::ToSpan;
 
 use crate::config::GalleryAutomation;
 use crate::jobs::ImportPhotos;
@@ -11,38 +13,45 @@ pub struct SyncGallery;
 #[job(timeout = 45.minutes())]
 impl SyncGallery {
     async fn handle(self) -> laravel::Result<()> {
-        let config = laravel::config();
-        let settings = config.section::<GalleryAutomation>();
-
-        if !settings.auto_import_enabled() {
-            return Ok(());
-        }
-
-        let stored = Photo::query().count().await?;
-        let remaining = settings.max_photos - stored as i64;
-
-        if remaining <= 0 {
-            return Ok(());
-        }
-
-        let total = settings.auto_import_count.clamp(1, 200).min(remaining as i32);
-        let sources = settings.sources();
-        let counts = distribute(total, sources.len());
-
-        for (source, count) in sources.into_iter().zip(counts) {
-            if count == 0 {
-                continue;
-            }
-
-            let query = next_query(source, settings).await?;
-
-            if let Err(error) = import(source, query, count).await {
-                tracing::warn!(source = source.slug(), %error, "gallery source import failed");
-            }
-        }
+        cache::lock("gallery:sync", 1.hour())?.get(sync).await?;
 
         Ok(())
     }
+}
+
+/// Import one batch; the caller holds the `gallery:sync` lock so runs never stack up.
+async fn sync() -> laravel::Result<()> {
+    let config = laravel::config();
+    let settings = config.section::<GalleryAutomation>();
+
+    if !settings.auto_import_enabled() {
+        return Ok(());
+    }
+
+    let stored = Photo::query().count().await?;
+    let remaining = settings.max_photos - stored as i64;
+
+    if remaining <= 0 {
+        return Ok(());
+    }
+
+    let total = settings.auto_import_count.clamp(1, 200).min(remaining as i32);
+    let sources = settings.sources();
+    let counts = distribute(total, sources.len());
+
+    for (source, count) in sources.into_iter().zip(counts) {
+        if count == 0 {
+            continue;
+        }
+
+        let query = next_query(source, settings).await?;
+
+        if let Err(error) = import(source, query, count).await {
+            tracing::warn!(source = source.slug(), %error, "gallery source import failed");
+        }
+    }
+
+    Ok(())
 }
 
 /// Pick the least-requested subject so the pool rotates instead of exhausting one search.
@@ -61,10 +70,7 @@ async fn next_query(source: PhotoSource, settings: &GalleryAutomation) -> larave
         return Ok(source.default_query().map(str::to_owned));
     }
 
-    let previous = ImportRun::query()
-        .filter(ImportRun::source.eq(source))
-        .get()
-        .await?;
+    let previous = ImportRun::query().filter(ImportRun::source.eq(source)).get().await?;
 
     let used = |query: &str| -> i64 {
         previous

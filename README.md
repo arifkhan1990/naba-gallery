@@ -27,7 +27,7 @@ Naba Gallery imports photographs from open online sources, downloads and stores 
 - Import panel with live progress (polling), counts, errors, and history
 - CLI import command for seeding or batch work
 - Configurable local/S3 gallery disk with optional CDN URLs
-- Daily scheduled auto-import (`gallery:sync`)
+- Continuous scheduled auto-import (`gallery:sync`)
 - Docker + Caddy deployment recipe
 
 ## Stack
@@ -123,23 +123,28 @@ Public pages never hotlink the remote image. They request `/media/...`, which se
 
 ## Scheduled imports
 
-The scheduler imports new photographs every day at 03:00:
+The scheduler imports new photographs every 30 minutes:
 
 ```ini
 GALLERY_AUTO_IMPORT=true
-GALLERY_AUTO_IMPORT_COUNT=20
-GALLERY_SYNC_SOURCES=picsum,wikimedia,cleveland,met,nasa
+GALLERY_AUTO_IMPORT_COUNT=40
+GALLERY_MAX_PHOTOS=2500
+GALLERY_SYNC_SOURCES=picsum,openverse,wikimedia,cleveland,met,nasa
+GALLERY_SYNC_QUERIES=landscape,mountain,forest,ocean,desert,city,architecture,portrait,street,wildlife,flowers,snow,waterfall,lake,sunset,valley,coast,autumn,night,river
 GALLERY_SYNC_QUERY=
 GALLERY_MIN_LONGEST_SIDE=1600
 ```
 
-The run splits `GALLERY_AUTO_IMPORT_COUNT` across the configured sources, rotates
-through later result pages as the archive grows, and continues when one source is
-temporarily unavailable.
+The run splits `GALLERY_AUTO_IMPORT_COUNT` across the configured sources, rotates the
+least-used subject from `GALLERY_SYNC_QUERIES`, and resumes each subject from the
+results earlier runs already consumed, so a short run still moves forward instead of
+re-reading page one. It continues when one source is unavailable and stops once the
+archive reaches `GALLERY_MAX_PHOTOS`.
 
-Openverse remains available for manual imports (`--source openverse`), but it is not
-in the default daily rotation: several Openverse providers only expose 960px thumbnails,
-which fall below the quality floor.
+Picsum lists about 1000 photographs in total, and anonymous Openverse requests stop
+after 240 results per subject, which is why the importer rotates subjects instead of
+draining a single search. Set `GALLERY_SYNC_QUERY` to pin one subject for every
+searchable source.
 
 Run it manually with:
 
@@ -153,7 +158,8 @@ Add the usual scheduler cron entry in production:
 * * * * * cd /path/to/naba-gallery && ./naba-gallery schedule:run >> /dev/null 2>&1
 ```
 
-Docker runs `schedule:work` in the `scheduler` service instead.
+Docker runs `schedule:work` in the `scheduler` service instead. For continuous local
+collection, keep `cargo run -- schedule:work` running next to the web and queue workers.
 
 ## Configuration
 
@@ -169,9 +175,11 @@ Key environment variables:
 | `FILESYSTEM_DISK` | Default disk for other application files |
 | `GALLERY_DISK` | Gallery disk: `public` (local) or `s3` |
 | `GALLERY_CDN_URL` | Optional CDN base URL used by `/media/...` |
-| `GALLERY_AUTO_IMPORT` / `GALLERY_AUTO_IMPORT_COUNT` | Enable the daily sync and set the total images per run |
-| `GALLERY_SYNC_SOURCES` | Comma-separated source list for the daily sync |
-| `GALLERY_SYNC_QUERY` | Optional subject used for every searchable source |
+| `GALLERY_AUTO_IMPORT` / `GALLERY_AUTO_IMPORT_COUNT` | Enable the scheduled sync and set the total images per run |
+| `GALLERY_MAX_PHOTOS` | Stop the automatic import at this photograph count (default `2500`) |
+| `GALLERY_SYNC_SOURCES` | Comma-separated source list for the scheduled sync |
+| `GALLERY_SYNC_QUERIES` | Search subjects rotated across scheduled runs |
+| `GALLERY_SYNC_QUERY` | Optional single subject that replaces the rotation |
 | `GALLERY_MIN_LONGEST_SIDE` | Reject imports below this longest side (default `1600`) |
 
 ### S3 / CDN

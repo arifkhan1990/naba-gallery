@@ -6,7 +6,7 @@ The included Docker setup runs four roles from one image:
 | --- | --- | --- |
 | `app` | `web` | HTTP server on port 8000 |
 | `queue` | `queue` | Image imports and queued work |
-| `scheduler` | `scheduler` | `schedule:work` for the daily gallery sync |
+| `scheduler` | `scheduler` | `schedule:work` for the running gallery sync |
 | `migrate` | `migrate` | One-shot migrations on deploy |
 
 Postgres 17 and a shared gallery volume are included. Caddy is optional for automatic HTTPS.
@@ -86,19 +86,23 @@ New imports write directly to the configured disk. The `gallery_storage` volume 
 
 ## 5. Scheduled imports
 
-The scheduler runs `SyncGallery` every day at 03:00:
+The scheduler runs `SyncGallery` every 30 minutes:
 
 ```ini
 GALLERY_AUTO_IMPORT=true
-GALLERY_AUTO_IMPORT_COUNT=20
-GALLERY_SYNC_SOURCES=picsum,wikimedia,cleveland,met,nasa
+GALLERY_AUTO_IMPORT_COUNT=40
+GALLERY_MAX_PHOTOS=2500
+GALLERY_SYNC_SOURCES=picsum,openverse,wikimedia,cleveland,met,nasa
+GALLERY_SYNC_QUERIES=landscape,mountain,forest,ocean,desert,city,architecture,portrait,street,wildlife,flowers,snow,waterfall,lake,sunset,valley,coast,autumn,night,river
 GALLERY_SYNC_QUERY=
 GALLERY_MIN_LONGEST_SIDE=1600
 ```
 
 - `GALLERY_AUTO_IMPORT_COUNT` is split across the configured sources.
+- `GALLERY_MAX_PHOTOS` stops the importer once the archive is that large.
 - `GALLERY_SYNC_SOURCES` accepts `picsum`, `openverse`, `wikimedia`, `cleveland`, `met`, and `nasa`.
-- `GALLERY_SYNC_QUERY` overrides each source's default subject.
+- `GALLERY_SYNC_QUERIES` is rotated by least-used subject, so each search pages deeper without re-reading earlier results.
+- `GALLERY_SYNC_QUERY` replaces the rotation with one fixed subject.
 - Images below `GALLERY_MIN_LONGEST_SIDE` are skipped, and duplicates are skipped by remote ID and checksum.
 
 Run it manually once:

@@ -23,10 +23,7 @@ pub struct GalleryAutomation {
     #[env("GALLERY_MAX_PHOTOS", default = 2500)]
     pub max_photos: i64,
     /// Comma-separated sources used by the scheduled import.
-    #[env(
-        "GALLERY_SYNC_SOURCES",
-        default = "picsum,openverse,wikimedia,cleveland,met,nasa"
-    )]
+    #[env("GALLERY_SYNC_SOURCES", default = "picsum,openverse,wikimedia,cleveland,met,nasa")]
     pub sync_sources: String,
     /// Comma-separated search subjects the scheduled import rotates through.
     #[env(
