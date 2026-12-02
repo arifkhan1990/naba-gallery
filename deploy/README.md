@@ -93,7 +93,7 @@ GALLERY_AUTO_IMPORT=true
 GALLERY_AUTO_IMPORT_COUNT=40
 GALLERY_MAX_PHOTOS=2500
 GALLERY_SYNC_SOURCES=picsum,openverse,wikimedia,cleveland,met,nasa
-GALLERY_SYNC_QUERIES=landscape,mountain,forest,ocean,desert,city,architecture,portrait,street,wildlife,flowers,snow,waterfall,lake,sunset,valley,coast,autumn,night,river
+GALLERY_SYNC_QUERIES=
 GALLERY_SYNC_QUERY=
 GALLERY_MIN_LONGEST_SIDE=1600
 ```
@@ -101,8 +101,8 @@ GALLERY_MIN_LONGEST_SIDE=1600
 - `GALLERY_AUTO_IMPORT_COUNT` is split across the configured sources.
 - `GALLERY_MAX_PHOTOS` stops the importer once the archive is that large.
 - `GALLERY_SYNC_SOURCES` accepts `picsum`, `openverse`, `wikimedia`, `cleveland`, `met`, and `nasa`.
-- `GALLERY_SYNC_QUERIES` is rotated by least-used subject, so each search pages deeper without re-reading earlier results.
-- `GALLERY_SYNC_QUERY` replaces the rotation with one fixed subject.
+- Subjects come from the built-in per-source pools in `src/services/subjects.rs` (Openverse: the full category list, Wikimedia: featured-picture subjects, the museums: catalogue subjects, NASA: space), rotated by least-used subject.
+- `GALLERY_SYNC_QUERIES` replaces every pool with one comma-separated list; `GALLERY_SYNC_QUERY` replaces the rotation with one fixed subject.
 - Images below `GALLERY_MIN_LONGEST_SIDE` are skipped, and duplicates are skipped by remote ID and checksum.
 
 Run it manually once:
@@ -121,6 +121,55 @@ docker compose --env-file .env.production up -d --build
 ```
 
 The `migrate` service runs before the new app containers become healthy. Queue workers are replaced with the new image as well, so in-flight work is retried.
+
+## 7. CI/CD
+
+The repository has two workflows:
+
+- `.github/workflows/ci.yml` — fmt, clippy, Rust tests, typecheck, lint, and asset build.
+- `.github/workflows/deploy.yml` — after CI passes on `main`, builds a production image and deploys it on the self-hosted runner.
+
+The deploy workflow builds and pushes `ghcr.io/arifkhan1990/naba-gallery` on a GitHub-hosted runner, then the server's self-hosted runner pulls the image and runs Docker Compose. This avoids building on the server's slower network.
+
+### One-time runner setup
+
+On the server, install a runner labeled `naba-gallery`:
+
+```sh
+cd ~
+cp -a actions-runner actions-runner-naba-gallery
+cd actions-runner-naba-gallery
+rm -rf .runner .credentials _work
+./config.sh \
+  --url https://github.com/arifkhan1990/naba-gallery \
+  --token "$RUNNER_TOKEN" \
+  --labels naba-gallery \
+  --unattended \
+  --replace
+nohup ./run.sh >> runner.log 2>&1 &
+```
+
+Add a user cron entry so it starts after a reboot:
+
+```cron
+@reboot cd /home/naba/actions-runner-naba-gallery && ./run.sh >> runner.log 2>&1
+```
+
+The runner must run as `naba` with access to the Docker socket.
+
+### Repository variables
+
+Set these under **Settings → Secrets and variables → Actions → Variables**:
+
+| Variable | Value |
+| --- | --- |
+| `DEPLOY_ENABLED` | `true` (keeps automatic deploys off until the server is ready) |
+| `PRODUCTION_ENV_FILE` | `/home/naba/naba-gallery.env` (optional override) |
+| `COMPOSE_PROFILES` | `https` if Caddy is enabled, otherwise empty |
+
+The production environment file stays on the server and is never committed. The deploy workflow uses `GITHUB_TOKEN` for GHCR access; no extra registry token is needed.
+
+Push to `main` or run **Deploy → Run workflow** manually. The workflow waits for `/up` after deployment and fails with the app logs if the health check does not pass.
 
 ## Useful commands
 

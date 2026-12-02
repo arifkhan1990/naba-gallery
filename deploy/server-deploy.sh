@@ -14,7 +14,14 @@ fi
 echo "Deploying from $(pwd)"
 echo "Using environment file: $ENV_FILE"
 
-docker compose --env-file "$ENV_FILE" up -d --build --remove-orphans
+if [[ -n "${GALLERY_IMAGE:-}" ]]; then
+    echo "Pulling image: $GALLERY_IMAGE"
+    docker pull "$GALLERY_IMAGE"
+    docker compose --env-file "$ENV_FILE" up -d --no-build --remove-orphans
+else
+    docker compose --env-file "$ENV_FILE" up -d --build --remove-orphans
+fi
+
 docker compose --env-file "$ENV_FILE" ps
 
 echo "Waiting for $HEALTH_URL ..."

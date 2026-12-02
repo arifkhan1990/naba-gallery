@@ -1,7 +1,7 @@
 name: naba-gallery
 
 x-app: &app
-    image: naba-gallery:latest
+    image: ${GALLERY_IMAGE:-naba-gallery:latest}
     env_file: ${ENV_FILE:-.env.production}
     volumes:
         - gallery_storage:/app/storage/app/public
