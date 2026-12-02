@@ -3,6 +3,9 @@ name: naba-gallery
 x-app: &app
     image: ${GALLERY_IMAGE:-naba-gallery:latest}
     env_file: ${ENV_FILE:-.env.production}
+    dns:
+        - 1.1.1.1
+        - 8.8.8.8
     volumes:
         - gallery_storage:/app/storage/app/public
         - originals_storage:/app/storage/app/originals
