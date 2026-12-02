@@ -14,7 +14,7 @@ cd "$APP_DIR"
 timeout 120 git fetch --prune origin || true
 timeout 60 git reset --hard origin/main || true
 
-timeout 1800 docker pull "$IMAGE"
+timeout 1800 docker pull --platform linux/amd64 "$IMAGE"
 
 container="$(docker compose --env-file "$ENV_FILE" ps -q app 2>/dev/null || true)"
 current=""

@@ -147,7 +147,7 @@ git clone https://github.com/arifkhan1990/naba-gallery.git /home/naba/server/pro
 chmod +x /home/naba/server/projects/naba-gallery/deploy/server-autodeploy.sh
 ```
 
-The production environment file is `/home/naba/naba-gallery.env` (set `PRODUCTION_ENV_FILE` to change it). It stays on the server and is never committed. It must include:
+The production environment file is `/home/naba/naba-gallery.env` (set `ENV_FILE` to change it). It stays on the server and is never committed. It must include:
 
 ```ini
 GALLERY_IMAGE=ghcr.io/arifkhan1990/naba-gallery:latest
