@@ -124,10 +124,10 @@ The `migrate` service runs before the new app containers become healthy. Queue w
 
 ## 7. CI/CD
 
-The repository has two workflows:
+The repository has one workflow with two parts:
 
-- `.github/workflows/ci.yml` — fmt, clippy, Rust tests, typecheck, lint, and asset build.
-- `.github/workflows/deploy.yml` — after CI passes on `main`, builds a production image and publishes it to `ghcr.io/arifkhan1990/naba-gallery`.
+- `rust` and `frontend` jobs — fmt, clippy, Rust tests, typecheck, lint, and asset build.
+- `publish` job — on a successful push to `main`, builds a production image, publishes it to `ghcr.io/arifkhan1990/naba-gallery`, and attaches the image archive to the `image-latest` release.
 
 The server does not build images. A small autodeploy loop on the server downloads the image archive attached to the `image-latest` release, tags it as the GHCR image locally, resets the compose checkout to `main`, runs migrations through the `migrate` service, and waits for `/up`. This avoids relying on a slow container-registry pull from the server.
 

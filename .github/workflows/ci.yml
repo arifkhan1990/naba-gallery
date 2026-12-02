@@ -77,3 +77,50 @@ jobs:
 
             - name: Build assets
               run: npm run build
+
+    publish:
+        name: Publish deploy image
+        needs: [rust, frontend]
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+        timeout-minutes: 60
+        permissions:
+            contents: write
+            packages: write
+        env:
+            IMAGE: ghcr.io/arifkhan1990/naba-gallery
+        steps:
+            - uses: actions/checkout@v7
+
+            - name: Sign in to GHCR
+              uses: docker/login-action@v3
+              with:
+                  registry: ghcr.io
+                  username: ${{ github.actor }}
+                  password: ${{ secrets.GITHUB_TOKEN }}
+
+            - name: Build the production image
+              run: docker build --tag "$IMAGE:$GITHUB_SHA" --tag "$IMAGE:latest" .
+
+            - name: Push the production image
+              run: |
+                  docker push "$IMAGE:$GITHUB_SHA"
+                  docker push "$IMAGE:latest"
+
+            - name: Export the image for the server
+              run: docker save "$IMAGE:$GITHUB_SHA" | gzip -1 > naba-gallery-image.tar.gz
+
+            - name: Publish the image archive
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              run: |
+                  if gh release view image-latest >/dev/null 2>&1; then
+                    gh release upload image-latest naba-gallery-image.tar.gz --clobber
+                    gh release edit image-latest --notes "Container image for commit $GITHUB_SHA" --prerelease
+                  else
+                    gh release create image-latest naba-gallery-image.tar.gz \
+                      --title "Latest gallery image" \
+                      --notes "Container image for commit $GITHUB_SHA" \
+                      --prerelease
+                  fi
+
