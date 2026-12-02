@@ -1,0 +1,234 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link, usePage } from '@inertiajs/react';
+import { Heart, Images, Info, LayoutGrid, Menu, Shield, X } from 'lucide-react';
+
+import type { SharedProps } from '../types';
+import { cn } from '../lib/utils';
+import BrandLogo from './BrandLogo';
+import ThemeToggle from './ThemeToggle';
+import Toast from './Toast';
+
+interface Props {
+    children: ReactNode;
+    wide?: boolean;
+}
+
+const navigation = [
+    { href: '/', label: 'Explore', icon: LayoutGrid },
+    { href: '/collections', label: 'Collections', icon: Images },
+    { href: '/favorites', label: 'Favorites', icon: Heart },
+    { href: '/about', label: 'About', icon: Info },
+];
+
+export default function Layout({ children, wide = false }: Props) {
+    const page = usePage();
+    const props = page.props as unknown as SharedProps;
+    const user = props.auth?.user ?? null;
+    const favorites = props.favorite_ids?.length ?? 0;
+    const [menuOpen, setMenuOpen] = useState(false);
+
+    useEffect(() => {
+        setMenuOpen(false);
+    }, [page.url]);
+
+    return (
+        <div className="flex min-h-screen flex-col">
+            <header className="sticky top-0 z-50 border-b border-line/60 bg-canvas/80 backdrop-blur-xl">
+                <div className="mx-auto flex h-16 w-full max-w-[1600px] items-center gap-3 px-4 sm:px-6 lg:px-8">
+                    <Link href="/" className="flex items-center transition hover:opacity-75">
+                        <BrandLogo size="md" />
+                    </Link>
+
+                    <nav className="ml-6 hidden items-center gap-1 md:flex">
+                        {navigation.map((item) => {
+                            const active = item.href === '/' ? page.url === '/' : page.url.startsWith(item.href);
+
+                            return (
+                                <Link
+                                    key={item.href}
+                                    href={item.href}
+                                    className={cn(
+                                        'relative rounded-full px-3.5 py-2 text-sm font-medium transition',
+                                        active ? 'bg-panel text-ink' : 'text-muted hover:bg-panel/60 hover:text-ink',
+                                    )}
+                                >
+                                    {item.label}
+                                    {item.href === '/favorites' && favorites > 0 && (
+                                        <span className="ml-1.5 rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-bold text-accent-ink">
+                                            {favorites}
+                                        </span>
+                                    )}
+                                </Link>
+                            );
+                        })}
+                    </nav>
+
+                    <div className="ml-auto flex items-center gap-2">
+                        {user?.is_admin && (
+                            <Link
+                                href="/admin"
+                                className="hidden items-center gap-1.5 rounded-full border border-line px-3 py-2 text-xs font-semibold text-muted transition hover:border-ink/30 hover:text-ink sm:flex"
+                            >
+                                <Shield className="size-3.5" />
+                                Admin
+                            </Link>
+                        )}
+                        <Link
+                            href="/favorites"
+                            aria-label="Favorites"
+                            className="relative flex size-9 items-center justify-center rounded-full border border-line bg-surface/70 text-muted transition hover:border-ink/30 hover:text-ink md:hidden"
+                        >
+                            <Heart className="size-4" />
+                            {favorites > 0 && (
+                                <span className="absolute -right-0.5 -top-0.5 flex size-4 items-center justify-center rounded-full bg-accent text-[9px] font-bold text-accent-ink">
+                                    {favorites > 9 ? '9+' : favorites}
+                                </span>
+                            )}
+                        </Link>
+                        <ThemeToggle />
+                        <button
+                            type="button"
+                            onClick={() => setMenuOpen((open) => !open)}
+                            aria-label="Toggle navigation"
+                            className="flex size-9 items-center justify-center rounded-full border border-line bg-surface/70 text-muted transition hover:text-ink md:hidden"
+                        >
+                            {menuOpen ? <X className="size-4" /> : <Menu className="size-4" />}
+                        </button>
+                    </div>
+                </div>
+
+                {menuOpen && (
+                    <div className="animate-fade-in border-t border-line bg-canvas px-4 py-3 md:hidden">
+                        <nav className="mx-auto flex max-w-[1600px] flex-col">
+                            {navigation.map((item) => {
+                                const Icon = item.icon;
+
+                                return (
+                                    <Link
+                                        key={item.href}
+                                        href={item.href}
+                                        className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-muted transition hover:bg-panel hover:text-ink"
+                                    >
+                                        <Icon className="size-4" />
+                                        {item.label}
+                                        {item.href === '/favorites' && favorites > 0 && (
+                                            <span className="ml-auto rounded-full bg-accent px-2 py-0.5 text-[10px] font-bold text-accent-ink">
+                                                {favorites}
+                                            </span>
+                                        )}
+                                    </Link>
+                                );
+                            })}
+                            {user?.is_admin && (
+                                <Link
+                                    href="/admin"
+                                    className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-muted transition hover:bg-panel hover:text-ink"
+                                >
+                                    <Shield className="size-4" />
+                                    Admin panel
+                                </Link>
+                            )}
+                        </nav>
+                    </div>
+                )}
+            </header>
+
+            <main className={cn('flex-1', wide ? 'w-full' : 'mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8')}>
+                {children}
+            </main>
+
+            <footer className="mt-24 border-t border-line/70">
+                <div className="mx-auto grid w-full max-w-[1600px] gap-10 px-4 py-12 sm:px-6 md:grid-cols-3 lg:px-8">
+                    <div>
+                        <BrandLogo size="lg" />
+                        <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted">
+                            A living archive of remarkable photographs, collected from the open web and stored with
+                            care.
+                        </p>
+                    </div>
+
+                    <div className="flex flex-col gap-2 text-sm">
+                        <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted">Browse</span>
+                        {navigation.map((item) => (
+                            <Link
+                                key={item.href}
+                                href={item.href}
+                                className="w-fit text-muted transition hover:text-ink"
+                            >
+                                {item.label}
+                            </Link>
+                        ))}
+                    </div>
+
+                    <div className="flex flex-col gap-2 text-sm">
+                        <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted">
+                            Sources & credits
+                        </span>
+                        <a
+                            href="https://picsum.photos"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="w-fit text-muted transition hover:text-ink"
+                        >
+                            Picsum / Unsplash
+                        </a>
+                        <a
+                            href="https://openverse.org"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="w-fit text-muted transition hover:text-ink"
+                        >
+                            Openverse
+                        </a>
+                        <a
+                            href="https://commons.wikimedia.org"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="w-fit text-muted transition hover:text-ink"
+                        >
+                            Wikimedia Commons
+                        </a>
+                        <a
+                            href="https://www.clevelandart.org/open-access"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="w-fit text-muted transition hover:text-ink"
+                        >
+                            Cleveland Museum of Art
+                        </a>
+                        <a
+                            href="https://www.metmuseum.org/art/collection"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="w-fit text-muted transition hover:text-ink"
+                        >
+                            The Met
+                        </a>
+                        <a
+                            href="https://images.nasa.gov"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="w-fit text-muted transition hover:text-ink"
+                        >
+                            NASA
+                        </a>
+                        <Link href="/about" className="mt-1 w-fit text-muted transition hover:text-ink">
+                            All sources & credits
+                        </Link>
+                        <p className="mt-2 max-w-xs text-xs leading-relaxed text-muted">
+                            Photographs remain the property of their creators and are shown under the license recorded
+                            on each photo page.
+                        </p>
+                    </div>
+                </div>
+
+                <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-2 border-t border-line/70 px-4 py-5 text-xs text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+                    <span>© {new Date().getFullYear()} Naba Gallery</span>
+                    <span>Built with Laravel for Rust, Inertia, React, and Tailwind.</span>
+                </div>
+            </footer>
+
+            <Toast />
+        </div>
+    );
+}

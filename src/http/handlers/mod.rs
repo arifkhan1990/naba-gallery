@@ -1,0 +1,11 @@
+pub mod about;
+pub mod admin;
+pub mod collection_photos;
+pub mod collections;
+pub mod favorites;
+pub mod gallery;
+pub mod media;
+pub mod photo_favorites;
+pub mod photos;
+pub mod seo;
+pub mod welcome;

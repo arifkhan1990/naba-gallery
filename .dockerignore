@@ -1,0 +1,15 @@
+.git
+.github
+.agents
+.cargo
+target
+node_modules
+public/build
+storage/app/public
+storage/logs
+.env
+.env.*
+!.env.production.example
+tests
+CLAUDE.md
+README.md

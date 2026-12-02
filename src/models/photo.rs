@@ -1,0 +1,258 @@
+use laravel::model::{BelongsTo, BelongsToMany, Faker, IntoCreate, create, factory, model};
+use laravel::prelude::*;
+use laravel::time::Timestamp;
+use serde::{Deserialize, Serialize};
+
+use crate::models::{ImportRun, Tag};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum PhotoSource {
+    Picsum,
+    Openverse,
+    Wikimedia,
+    Cleveland,
+    Met,
+    Nasa,
+}
+
+impl PhotoSource {
+    pub const ALL: [PhotoSource; 6] = [
+        PhotoSource::Picsum,
+        PhotoSource::Openverse,
+        PhotoSource::Wikimedia,
+        PhotoSource::Cleveland,
+        PhotoSource::Met,
+        PhotoSource::Nasa,
+    ];
+
+    /// Sources whose APIs reliably return full-resolution originals.
+    pub const DEFAULT_SYNC: [PhotoSource; 6] = [
+        PhotoSource::Picsum,
+        PhotoSource::Openverse,
+        PhotoSource::Wikimedia,
+        PhotoSource::Cleveland,
+        PhotoSource::Met,
+        PhotoSource::Nasa,
+    ];
+
+    pub fn slug(self) -> &'static str {
+        match self {
+            PhotoSource::Picsum => "picsum",
+            PhotoSource::Openverse => "openverse",
+            PhotoSource::Wikimedia => "wikimedia",
+            PhotoSource::Cleveland => "cleveland",
+            PhotoSource::Met => "met",
+            PhotoSource::Nasa => "nasa",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            PhotoSource::Picsum => "Picsum",
+            PhotoSource::Openverse => "Openverse",
+            PhotoSource::Wikimedia => "Wikimedia Commons",
+            PhotoSource::Cleveland => "Cleveland Museum of Art",
+            PhotoSource::Met => "The Met",
+            PhotoSource::Nasa => "NASA",
+        }
+    }
+
+    pub fn from_slug(slug: &str) -> Option<Self> {
+        let slug = slug.trim().to_ascii_lowercase();
+
+        match slug.as_str() {
+            "picsum" => Some(PhotoSource::Picsum),
+            "openverse" => Some(PhotoSource::Openverse),
+            "wikimedia" => Some(PhotoSource::Wikimedia),
+            "cleveland" => Some(PhotoSource::Cleveland),
+            "met" => Some(PhotoSource::Met),
+            "nasa" => Some(PhotoSource::Nasa),
+            _ => None,
+        }
+    }
+
+    pub fn homepage(self) -> &'static str {
+        match self {
+            PhotoSource::Picsum => "https://picsum.photos",
+            PhotoSource::Openverse => "https://openverse.org",
+            PhotoSource::Wikimedia => "https://commons.wikimedia.org",
+            PhotoSource::Cleveland => "https://www.clevelandart.org/open-access",
+            PhotoSource::Met => "https://www.metmuseum.org/art/collection",
+            PhotoSource::Nasa => "https://images.nasa.gov",
+        }
+    }
+
+    pub fn license(self) -> &'static str {
+        match self {
+            PhotoSource::Picsum => "Unsplash License",
+            PhotoSource::Openverse => "Creative Commons",
+            PhotoSource::Wikimedia => "CC / Public domain",
+            PhotoSource::Cleveland => "CC0",
+            PhotoSource::Met => "CC0",
+            PhotoSource::Nasa => "NASA media guidelines",
+        }
+    }
+
+    pub fn description(self) -> &'static str {
+        match self {
+            PhotoSource::Picsum => "A curated set of photographs originally published on Unsplash.",
+            PhotoSource::Openverse => {
+                "An open search index of Creative Commons photography from libraries and museums."
+            }
+            PhotoSource::Wikimedia => "Featured and quality photographs from the Wikimedia Commons community.",
+            PhotoSource::Cleveland => "Open-access highlights from the Cleveland Museum of Art's CC0 collection.",
+            PhotoSource::Met => "Public-domain artworks from The Metropolitan Museum of Art's open access collection.",
+            PhotoSource::Nasa => "Space and Earth imagery from NASA's public image library.",
+        }
+    }
+
+    pub fn default_query(self) -> Option<&'static str> {
+        match self {
+            PhotoSource::Met => Some("landscape"),
+            PhotoSource::Nasa => Some("space"),
+            _ => None,
+        }
+    }
+
+    pub fn is_searchable(self) -> bool {
+        !matches!(self, PhotoSource::Picsum)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum Orientation {
+    Landscape,
+    Portrait,
+    Square,
+}
+
+impl Orientation {
+    pub fn from_slug(slug: &str) -> Option<Self> {
+        match slug {
+            "landscape" => Some(Orientation::Landscape),
+            "portrait" => Some(Orientation::Portrait),
+            "square" => Some(Orientation::Square),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum ColorFamily {
+    Neutral,
+    Red,
+    Orange,
+    Yellow,
+    Green,
+    Teal,
+    Blue,
+    Purple,
+    Pink,
+}
+
+impl ColorFamily {
+    pub fn from_slug(slug: &str) -> Option<Self> {
+        match slug {
+            "neutral" => Some(ColorFamily::Neutral),
+            "red" => Some(ColorFamily::Red),
+            "orange" => Some(ColorFamily::Orange),
+            "yellow" => Some(ColorFamily::Yellow),
+            "green" => Some(ColorFamily::Green),
+            "teal" => Some(ColorFamily::Teal),
+            "blue" => Some(ColorFamily::Blue),
+            "purple" => Some(ColorFamily::Purple),
+            "pink" => Some(ColorFamily::Pink),
+            _ => None,
+        }
+    }
+}
+
+#[model(route_key = "slug")]
+pub struct Photo {
+    pub id: i64,
+    pub slug: String,
+    pub title: String,
+    pub description: Option<String>,
+    pub source: PhotoSource,
+    pub source_id: String,
+    pub source_url: Option<String>,
+    pub author: String,
+    pub author_url: Option<String>,
+    pub license: String,
+    pub license_url: Option<String>,
+    pub storage_path: String,
+    pub original_extension: String,
+    pub width: i32,
+    pub height: i32,
+    pub orientation: Orientation,
+    pub color: ColorFamily,
+    pub dominant_color: String,
+    pub placeholder: String,
+    pub checksum: String,
+    #[default]
+    pub featured: bool,
+    #[default]
+    pub views_count: i64,
+    #[default]
+    pub downloads_count: i64,
+    #[default]
+    pub favorites_count: i64,
+    pub import_run_id: Option<i64>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+
+    #[belongs_to_many]
+    pub tags: BelongsToMany<Tag>,
+    #[belongs_to]
+    pub import_run: BelongsTo<Option<ImportRun>>,
+}
+
+#[factory(Photo)]
+pub struct PhotoFactory;
+
+impl PhotoFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Photo> {
+        let source_id = fake.uuid().to_string();
+        let compact = source_id.replace('-', "");
+        let width = fake.number(900..2400_i32);
+        let height = fake.number(700..2000_i32);
+
+        create!(Photo {
+            slug: format!("photo-{}-{}", fake.slug(), &compact[..8]),
+            title: fake.sentence(),
+            description: fake.paragraph(),
+            source: PhotoSource::Picsum,
+            source_id,
+            source_url: Some("https://picsum.photos".to_string()),
+            author: fake.name(),
+            author_url: None::<String>,
+            license: "Unsplash License",
+            license_url: Some("https://unsplash.com/license".to_string()),
+            storage_path: format!("photos/test/{compact}"),
+            original_extension: "jpg",
+            width,
+            height,
+            orientation: orientation_for(width, height),
+            color: ColorFamily::Neutral,
+            dominant_color: "#5b5560",
+            placeholder: "data:image/jpeg;base64,",
+            checksum: format!("{compact}{compact}"),
+            import_run_id: None::<i64>,
+        })
+    }
+}
+
+pub fn orientation_for(width: i32, height: i32) -> Orientation {
+    let ratio = width as f32 / height.max(1) as f32;
+
+    if ratio > 1.08 {
+        Orientation::Landscape
+    } else if ratio < 0.92 {
+        Orientation::Portrait
+    } else {
+        Orientation::Square
+    }
+}

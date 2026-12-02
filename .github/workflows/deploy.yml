@@ -1,0 +1,36 @@
+name: Deploy
+
+on:
+    workflow_run:
+        workflows: ['CI']
+        types: [completed]
+        branches: [main]
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: production-deploy
+    cancel-in-progress: false
+
+jobs:
+    deploy:
+        name: Deploy to production
+        if: vars.DEPLOY_ENABLED == 'true' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+        runs-on: [self-hosted, naba-gallery]
+        environment: production
+        timeout-minutes: 60
+        steps:
+            - name: Check out the deployed commit
+              uses: actions/checkout@v7
+              with:
+                  ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+                  clean: true
+                  fetch-depth: 1
+
+            - name: Deploy with Docker Compose
+              env:
+                  ENV_FILE: ${{ vars.PRODUCTION_ENV_FILE || '/home/naba/naba-gallery.env' }}
+                  COMPOSE_PROFILES: ${{ vars.COMPOSE_PROFILES }}
+              run: ./deploy/server-deploy.sh

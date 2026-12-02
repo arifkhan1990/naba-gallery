@@ -1,0 +1,86 @@
+name: naba-gallery
+
+x-app: &app
+    build:
+        context: .
+    image: naba-gallery:latest
+    env_file: ${ENV_FILE:-.env.production}
+    volumes:
+        - gallery_storage:/app/storage/app/public
+    restart: unless-stopped
+
+services:
+    db:
+        image: postgres:17-alpine
+        env_file: ${ENV_FILE:-.env.production}
+        volumes:
+            - postgres_data:/var/lib/postgresql/data
+        healthcheck:
+            test: ['CMD-SHELL', 'pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB']
+            interval: 5s
+            timeout: 5s
+            retries: 10
+        restart: unless-stopped
+
+    migrate:
+        <<: *app
+        command: ['migrate']
+        restart: 'no'
+        depends_on:
+            db:
+                condition: service_healthy
+
+    app:
+        <<: *app
+        command: ['web']
+        ports:
+            - '8000:8000'
+        depends_on:
+            db:
+                condition: service_healthy
+            migrate:
+                condition: service_completed_successfully
+        healthcheck:
+            test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:8000/up']
+            interval: 15s
+            timeout: 5s
+            retries: 5
+
+    queue:
+        <<: *app
+        command: ['queue']
+        depends_on:
+            db:
+                condition: service_healthy
+            migrate:
+                condition: service_completed_successfully
+
+    scheduler:
+        <<: *app
+        command: ['scheduler']
+        depends_on:
+            db:
+                condition: service_healthy
+            migrate:
+                condition: service_completed_successfully
+
+    caddy:
+        image: caddy:2-alpine
+        profiles: ['https']
+        ports:
+            - '80:80'
+            - '443:443'
+        env_file: ${ENV_FILE:-.env.production}
+        volumes:
+            - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+            - caddy_data:/data
+            - caddy_config:/config
+        depends_on:
+            - app
+        restart: unless-stopped
+
+volumes:
+    postgres_data:
+    gallery_storage:
+    caddy_data:
+    caddy_config:
