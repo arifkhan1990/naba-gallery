@@ -45,6 +45,8 @@ jobs:
               with:
                   context: .
                   push: true
+                  load: true
+                  platforms: linux/amd64
                   tags: |
                       ${{ env.IMAGE }}:latest
                       ${{ env.IMAGE }}:${{ github.event.workflow_run.head_sha || github.sha }}
@@ -55,7 +57,6 @@ jobs:
               env:
                   SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
               run: |
-                  docker pull "$IMAGE:$SHA"
                   docker save "$IMAGE:$SHA" | gzip -1 > naba-gallery-image.tar.gz
 
             - name: Publish the image archive
