@@ -11,10 +11,10 @@ export ENV_FILE GALLERY_IMAGE
 
 cd "$APP_DIR"
 
-git fetch --prune origin
-git reset --hard origin/main
+timeout 120 git fetch --prune origin || true
+timeout 60 git reset --hard origin/main || true
 
-timeout 600 docker pull "$IMAGE"
+timeout 1800 docker pull "$IMAGE"
 
 container="$(docker compose --env-file "$ENV_FILE" ps -q app 2>/dev/null || true)"
 current=""
