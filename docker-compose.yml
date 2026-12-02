@@ -1,8 +1,6 @@
 name: naba-gallery
 
 x-app: &app
-    build:
-        context: .
     image: naba-gallery:latest
     env_file: ${ENV_FILE:-.env.production}
     volumes:
@@ -32,6 +30,8 @@ services:
 
     app:
         <<: *app
+        build:
+            context: .
         command: ['web']
         ports:
             - '8000:8000'
@@ -40,11 +40,6 @@ services:
                 condition: service_healthy
             migrate:
                 condition: service_completed_successfully
-        healthcheck:
-            test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:8000/up']
-            interval: 15s
-            timeout: 5s
-            retries: 5
 
     queue:
         <<: *app

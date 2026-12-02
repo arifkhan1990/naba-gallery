@@ -23,20 +23,16 @@ RUN cargo build --release --locked
 
 FROM debian:bookworm-slim AS runtime
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl gosu tzdata \
-    && rm -rf /var/lib/apt/lists/*
-
 WORKDIR /app
 
+COPY --from=backend /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=backend /app/target/release/naba-gallery ./naba-gallery
 COPY --from=frontend /app/public ./public
 COPY --from=frontend /app/resources/views ./resources/views
 COPY deploy/entrypoint.sh /usr/local/bin/naba-gallery-entrypoint
 
 RUN chmod +x /usr/local/bin/naba-gallery-entrypoint \
-    && mkdir -p storage/app/public storage/logs \
-    && chown -R www-data:www-data storage
+    && mkdir -p storage/app/public storage/logs
 
 ENV SERVER_HOST=0.0.0.0 \
     SERVER_PORT=8000
