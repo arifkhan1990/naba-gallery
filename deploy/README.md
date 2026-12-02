@@ -129,7 +129,7 @@ The repository has one workflow with two parts:
 - `rust` and `frontend` jobs — fmt, clippy, Rust tests, typecheck, lint, and asset build.
 - `publish` job — on a successful push to `main`, builds a production image, publishes it to `ghcr.io/arifkhan1990/naba-gallery`, and attaches the image archive to the `image-latest` release.
 
-The server does not build images. A small autodeploy loop on the server downloads the image archive attached to the `image-latest` release, tags it as the GHCR image locally, resets the compose checkout to `main`, runs migrations through the `migrate` service, and waits for `/up`. This avoids relying on a slow container-registry pull from the server.
+The server does not build images. A small autodeploy loop on the server compares the commit marker attached to the `image-latest` release with the one it last deployed, downloads the matching image archive only when they differ, tags it as the GHCR image locally, resets the compose checkout to `main`, runs migrations through the `migrate` service, and waits for `/up`. This avoids relying on a slow container-registry pull from the server.
 
 ### Server autodeploy
 
@@ -153,7 +153,7 @@ The production environment file is `/home/naba/naba-gallery.env` (set `ENV_FILE`
 GALLERY_IMAGE=ghcr.io/arifkhan1990/naba-gallery:latest
 ```
 
-The GHCR package is public, so the server can pull it without a registry token. A push to `main` updates `:latest` and the `image-latest` release archive after CI succeeds; the cron job rolls it out within five minutes. Run the autodeploy script manually for an immediate deploy:
+The GHCR package is public, so the server can pull it without a registry token. A push to `main` updates `:latest`, republishes the `image-latest` release archive, and writes the commit marker (`naba-gallery-image.sha`) after the archive upload finishes; the cron job rolls it out within five minutes. Run the autodeploy script manually for an immediate deploy:
 
 ```sh
 /home/naba/server/projects/naba-gallery/deploy/server-autodeploy.sh

@@ -6,8 +6,9 @@ ENV_FILE="${ENV_FILE:-/home/naba/naba-gallery.env}"
 IMAGE="${GALLERY_IMAGE:-ghcr.io/arifkhan1990/naba-gallery:latest}"
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8000/up}"
 ASSET_URL="${GALLERY_IMAGE_ASSET_URL:-https://github.com/arifkhan1990/naba-gallery/releases/download/image-latest/naba-gallery-image.tar.gz}"
+VERSION_URL="${GALLERY_IMAGE_VERSION_URL:-https://github.com/arifkhan1990/naba-gallery/releases/download/image-latest/naba-gallery-image.sha}"
 STATE_DIR="${STATE_DIR:-/home/naba/server/state}"
-ETAG_FILE="$STATE_DIR/naba-gallery-image.etag"
+VERSION_FILE="$STATE_DIR/naba-gallery-image.sha"
 
 GALLERY_IMAGE="$IMAGE"
 export ENV_FILE GALLERY_IMAGE
@@ -18,10 +19,18 @@ cd "$APP_DIR"
 timeout 120 git fetch --prune origin || true
 timeout 60 git reset --hard origin/main || true
 
-remote_etag="$(curl -fsSIL --max-time 60 "$ASSET_URL" 2>/dev/null | tr -d '\r' | awk 'tolower($1) == "etag:" { print $2 }' | tail -n 1 || true)"
+remote_version="$(curl -fsSL --max-time 60 "$VERSION_URL" 2>/dev/null | tr -d '[:space:]' || true)"
 downloaded=false
 
-if [[ -z "$remote_etag" || ! -f "$ETAG_FILE" || "$remote_etag" != "$(cat "$ETAG_FILE")" ]]; then
+if [[ -z "$remote_version" ]]; then
+    if docker image inspect "$IMAGE" >/dev/null 2>&1; then
+        echo "$(date -u +%FT%TZ) release version unavailable; keeping the current image" >&2
+    else
+        remote_version="unknown-$(date -u +%s)"
+    fi
+fi
+
+if [[ -n "$remote_version" && "$remote_version" != "$(tr -d '[:space:]' < "$VERSION_FILE" 2>/dev/null || true)" ]]; then
     archive="$(mktemp /tmp/naba-gallery-image.XXXXXX.tar.gz)"
 
     if timeout 1800 curl -fsSL --retry 3 --retry-delay 5 --max-time 1700 -o "$archive" "$ASSET_URL"; then
@@ -29,7 +38,7 @@ if [[ -z "$remote_etag" || ! -f "$ETAG_FILE" || "$remote_etag" != "$(cat "$ETAG_
 
         if [[ -n "$loaded" ]]; then
             docker tag "$loaded" "$IMAGE"
-            printf '%s\n' "$remote_etag" > "$ETAG_FILE"
+            printf '%s\n' "$remote_version" > "$VERSION_FILE"
             downloaded=true
         fi
     else

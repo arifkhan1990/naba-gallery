@@ -108,7 +108,9 @@ jobs:
                   docker push "$IMAGE:latest"
 
             - name: Export the image for the server
-              run: docker save "$IMAGE:$GITHUB_SHA" | gzip -1 > naba-gallery-image.tar.gz
+              run: |
+                  docker save "$IMAGE:$GITHUB_SHA" | gzip -1 > naba-gallery-image.tar.gz
+                  printf '%s\n' "$GITHUB_SHA" > naba-gallery-image.sha
 
             - name: Publish the image archive
               env:
@@ -116,10 +118,12 @@ jobs:
               run: |
                   if gh release view image-latest >/dev/null 2>&1; then
                     gh release upload image-latest naba-gallery-image.tar.gz --clobber
+                    gh release upload image-latest naba-gallery-image.sha --clobber
                     gh release edit image-latest --notes "Container image for commit $GITHUB_SHA" --prerelease
                   else
                     gh release create image-latest naba-gallery-image.tar.gz \
                       --title "Latest gallery image" \
                       --notes "Container image for commit $GITHUB_SHA" \
                       --prerelease
+                    gh release upload image-latest naba-gallery-image.sha --clobber
                   fi
