@@ -39,6 +39,11 @@ services:
         command: ['web']
         ports:
             - '8000:8000'
+        networks:
+            default:
+            edge:
+                aliases:
+                    - srv-naba-gallery
         depends_on:
             db:
                 condition: service_healthy
@@ -77,6 +82,11 @@ services:
         depends_on:
             - app
         restart: unless-stopped
+
+networks:
+    edge:
+        external: true
+        name: srv-edge
 
 volumes:
     postgres_data:

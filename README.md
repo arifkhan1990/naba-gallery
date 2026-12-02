@@ -352,6 +352,8 @@ cp .env.production.example .env.production
 docker compose --env-file .env.production up -d --build
 ```
 
+The production app joins the shared `srv-edge` proxy network as `srv-naba-gallery`. On a host that does not have that network yet, create it once with `docker network create srv-edge` before starting the stack.
+
 ## Testing
 
 ```sh
