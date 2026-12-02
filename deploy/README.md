@@ -127,49 +127,41 @@ The `migrate` service runs before the new app containers become healthy. Queue w
 The repository has two workflows:
 
 - `.github/workflows/ci.yml` — fmt, clippy, Rust tests, typecheck, lint, and asset build.
-- `.github/workflows/deploy.yml` — after CI passes on `main`, builds a production image and deploys it on the self-hosted runner.
+- `.github/workflows/deploy.yml` — after CI passes on `main`, builds a production image and publishes it to `ghcr.io/arifkhan1990/naba-gallery`.
 
-The deploy workflow builds and pushes `ghcr.io/arifkhan1990/naba-gallery` on a GitHub-hosted runner, then the server's self-hosted runner pulls the image and runs Docker Compose. This avoids building on the server's slower network.
+The server does not build images. A small autodeploy loop on the server pulls the published image, resets the compose checkout to `main`, runs migrations through the `migrate` service, and waits for `/up`.
 
-### One-time runner setup
+### Server autodeploy
 
-On the server, install a runner labeled `naba-gallery`:
-
-```sh
-cd ~
-cp -a actions-runner actions-runner-naba-gallery
-cd actions-runner-naba-gallery
-rm -rf .runner .credentials _work
-./config.sh \
-  --url https://github.com/arifkhan1990/naba-gallery \
-  --token "$RUNNER_TOKEN" \
-  --labels naba-gallery \
-  --unattended \
-  --replace
-nohup ./run.sh >> runner.log 2>&1 &
-```
-
-Add a user cron entry so it starts after a reboot:
+The script `deploy/server-autodeploy.sh` is safe to run repeatedly. Install it as a cron job:
 
 ```cron
-@reboot cd /home/naba/actions-runner-naba-gallery && ./run.sh >> runner.log 2>&1
+*/5 * * * * flock -n /home/naba/server/state/naba-gallery-deploy.lock /home/naba/server/projects/naba-gallery/deploy/server-autodeploy.sh >> /home/naba/server/logs/naba-gallery-deploy.log 2>&1
 ```
 
-The runner must run as `naba` with access to the Docker socket.
+First-time setup on the server:
 
-### Repository variables
+```sh
+mkdir -p /home/naba/server/state /home/naba/server/logs
+git clone https://github.com/arifkhan1990/naba-gallery.git /home/naba/server/projects/naba-gallery
+chmod +x /home/naba/server/projects/naba-gallery/deploy/server-autodeploy.sh
+```
 
-Set these under **Settings → Secrets and variables → Actions → Variables**:
+The production environment file is `/home/naba/naba-gallery.env` (set `PRODUCTION_ENV_FILE` to change it). It stays on the server and is never committed. It must include:
 
-| Variable | Value |
-| --- | --- |
-| `DEPLOY_ENABLED` | `true` (keeps automatic deploys off until the server is ready) |
-| `PRODUCTION_ENV_FILE` | `/home/naba/naba-gallery.env` (optional override) |
-| `COMPOSE_PROFILES` | `https` if Caddy is enabled, otherwise empty |
+```ini
+GALLERY_IMAGE=ghcr.io/arifkhan1990/naba-gallery:latest
+```
 
-The production environment file stays on the server and is never committed. The deploy workflow uses `GITHUB_TOKEN` for GHCR access; no extra registry token is needed.
+The GHCR package is public, so the server can pull it without a registry token. A push to `main` updates `:latest` after CI succeeds; the cron job rolls it out within five minutes. Run the autodeploy script manually for an immediate deploy:
 
-Push to `main` or run **Deploy → Run workflow** manually. The workflow waits for `/up` after deployment and fails with the app logs if the health check does not pass.
+```sh
+/home/naba/server/projects/naba-gallery/deploy/server-autodeploy.sh
+```
+
+### Deploying a specific commit
+
+The workflow also publishes `ghcr.io/arifkhan1990/naba-gallery:<commit-sha>`. Point `GALLERY_IMAGE` at that tag in the server env file and run the autodeploy script.
 
 ## Useful commands
 

@@ -1,4 +1,4 @@
-name: Deploy
+name: Publish
 
 on:
     workflow_run:
@@ -12,8 +12,8 @@ permissions:
     packages: write
 
 concurrency:
-    group: production-deploy
-    cancel-in-progress: false
+    group: production-image
+    cancel-in-progress: true
 
 env:
     IMAGE: ghcr.io/arifkhan1990/naba-gallery
@@ -50,35 +50,3 @@ jobs:
                       ${{ env.IMAGE }}:${{ github.event.workflow_run.head_sha || github.sha }}
                   cache-from: type=gha
                   cache-to: type=gha,mode=max
-
-    deploy:
-        name: Deploy to production
-        needs: build
-        if: vars.DEPLOY_ENABLED == 'true'
-        runs-on: [self-hosted, naba-gallery]
-        environment: production
-        timeout-minutes: 30
-        permissions:
-            contents: read
-            packages: read
-        steps:
-            - name: Check out the deployed commit
-              uses: actions/checkout@v7
-              with:
-                  ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-                  clean: true
-                  fetch-depth: 1
-
-            - name: Sign in to GHCR
-              run: echo '${{ secrets.GITHUB_TOKEN }}' | docker login ghcr.io -u '${{ github.actor }}' --password-stdin
-
-            - name: Deploy with Docker Compose
-              env:
-                  ENV_FILE: ${{ vars.PRODUCTION_ENV_FILE || '/home/naba/naba-gallery.env' }}
-                  COMPOSE_PROFILES: ${{ vars.COMPOSE_PROFILES }}
-                  GALLERY_IMAGE: ${{ env.IMAGE }}:${{ github.event.workflow_run.head_sha || github.sha }}
-              run: ./deploy/server-deploy.sh
-
-            - name: Sign out of GHCR
-              if: always()
-              run: docker logout ghcr.io
