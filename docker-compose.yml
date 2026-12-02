@@ -5,6 +5,7 @@ x-app: &app
     env_file: ${ENV_FILE:-.env.production}
     volumes:
         - gallery_storage:/app/storage/app/public
+        - originals_storage:/app/storage/app/originals
     restart: unless-stopped
 
 services:
@@ -77,5 +78,6 @@ services:
 volumes:
     postgres_data:
     gallery_storage:
+    originals_storage:
     caddy_data:
     caddy_config:
