@@ -1,0 +1,8 @@
+# Managed by srv — project: naba-gallery
+# Install at: /home/naba/server/core/caddy/sites/naba-gallery.caddy
+http://naba-gallery.nabasolution.tech {
+	encode gzip
+	import security_headers
+	log access
+	reverse_proxy srv-naba-gallery:8000
+}

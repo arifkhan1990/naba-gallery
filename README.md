@@ -354,6 +354,8 @@ docker compose --env-file .env.production up -d --build
 
 The production app joins the shared `srv-edge` proxy network as `srv-naba-gallery`. On a host that does not have that network yet, create it once with `docker network create srv-edge` before starting the stack.
 
+On the shared Naba server, the central Caddy instance routes the public host to the app. Install `deploy/srv-site.caddy` as `/home/naba/server/core/caddy/sites/naba-gallery.caddy` and reload Caddy. The public URL is **https://naba-gallery.nabasolution.tech**; the shared Cloudflare Tunnel and wildcard DNS handle TLS.
+
 ## Testing
 
 ```sh
