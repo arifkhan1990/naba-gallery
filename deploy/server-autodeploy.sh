@@ -13,6 +13,13 @@ VERSION_FILE="$STATE_DIR/naba-gallery-image.sha"
 GALLERY_IMAGE="$IMAGE"
 export ENV_FILE GALLERY_IMAGE
 
+load_image() {
+    local loaded
+    loaded="$(docker load -i "$1" 2>/dev/null | sed -n 's/^Loaded image: //p' | tail -n 1)" || return 1
+    [[ -n "$loaded" ]] || return 1
+    docker tag "$loaded" "$IMAGE"
+}
+
 mkdir -p "$STATE_DIR"
 cd "$APP_DIR"
 
@@ -20,6 +27,7 @@ timeout 120 git fetch --prune origin || true
 timeout 60 git reset --hard origin/main || true
 
 remote_version="$(curl -fsSL --max-time 60 "$VERSION_URL" 2>/dev/null | tr -d '[:space:]' || true)"
+deployed_version="$(cat "$VERSION_FILE" 2>/dev/null | tr -d '[:space:]' || true)"
 downloaded=false
 
 if [[ -z "$remote_version" ]]; then
@@ -30,22 +38,26 @@ if [[ -z "$remote_version" ]]; then
     fi
 fi
 
-if [[ -n "$remote_version" && "$remote_version" != "$(tr -d '[:space:]' < "$VERSION_FILE" 2>/dev/null || true)" ]]; then
-    archive="$(mktemp /tmp/naba-gallery-image.XXXXXX.tar.gz)"
+if [[ -n "$remote_version" && "$remote_version" != "$deployed_version" ]]; then
+    archive="$STATE_DIR/naba-gallery-image-$remote_version.tar.gz"
 
-    if timeout 1800 curl -fsSL --retry 3 --retry-delay 5 --max-time 1700 -o "$archive" "$ASSET_URL"; then
-        loaded="$(docker load -i "$archive" | sed -n 's/^Loaded image: //p' | tail -n 1)"
-
-        if [[ -n "$loaded" ]]; then
-            docker tag "$loaded" "$IMAGE"
+    if [[ -f "$archive" ]] && load_image "$archive"; then
+        printf '%s\n' "$remote_version" > "$VERSION_FILE"
+        downloaded=true
+        rm -f "$archive"
+    elif timeout 1800 curl -fsSL --http1.1 --location --retry 5 --retry-delay 5 --retry-all-errors \
+        --continue-at - --max-time 1700 -o "$archive" "$ASSET_URL"; then
+        if load_image "$archive"; then
             printf '%s\n' "$remote_version" > "$VERSION_FILE"
             downloaded=true
+            rm -f "$archive"
+        else
+            echo "$(date -u +%FT%TZ) image archive could not be loaded" >&2
+            rm -f "$archive"
         fi
     else
-        echo "$(date -u +%FT%TZ) image download failed; keeping the current image" >&2
+        echo "$(date -u +%FT%TZ) image download incomplete; the next run resumes it" >&2
     fi
-
-    rm -f "$archive"
 fi
 
 container="$(docker compose --env-file "$ENV_FILE" ps -q app 2>/dev/null || true)"
