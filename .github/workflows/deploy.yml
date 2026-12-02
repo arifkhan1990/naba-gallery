@@ -8,7 +8,7 @@ on:
     workflow_dispatch:
 
 permissions:
-    contents: read
+    contents: write
     packages: write
 
 concurrency:
@@ -50,3 +50,21 @@ jobs:
                       ${{ env.IMAGE }}:${{ github.event.workflow_run.head_sha || github.sha }}
                   cache-from: type=gha
                   cache-to: type=gha,mode=max
+
+            - name: Export the image for the server
+              env:
+                  SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+              run: |
+                  docker pull "$IMAGE:$SHA"
+                  docker save "$IMAGE:$SHA" | gzip -1 > naba-gallery-image.tar.gz
+
+            - name: Publish the image archive
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+              run: |
+                  gh release delete image-latest --yes --cleanup-tag 2>/dev/null || true
+                  gh release create image-latest naba-gallery-image.tar.gz \
+                    --title "Latest gallery image" \
+                    --notes "Container image for commit $SHA" \
+                    --prerelease

@@ -129,7 +129,7 @@ The repository has two workflows:
 - `.github/workflows/ci.yml` — fmt, clippy, Rust tests, typecheck, lint, and asset build.
 - `.github/workflows/deploy.yml` — after CI passes on `main`, builds a production image and publishes it to `ghcr.io/arifkhan1990/naba-gallery`.
 
-The server does not build images. A small autodeploy loop on the server pulls the published image, resets the compose checkout to `main`, runs migrations through the `migrate` service, and waits for `/up`.
+The server does not build images. A small autodeploy loop on the server downloads the image archive attached to the `image-latest` release, tags it as the GHCR image locally, resets the compose checkout to `main`, runs migrations through the `migrate` service, and waits for `/up`. This avoids relying on a slow container-registry pull from the server.
 
 ### Server autodeploy
 
@@ -153,7 +153,7 @@ The production environment file is `/home/naba/naba-gallery.env` (set `ENV_FILE`
 GALLERY_IMAGE=ghcr.io/arifkhan1990/naba-gallery:latest
 ```
 
-The GHCR package is public, so the server can pull it without a registry token. A push to `main` updates `:latest` after CI succeeds; the cron job rolls it out within five minutes. Run the autodeploy script manually for an immediate deploy:
+The GHCR package is public, so the server can pull it without a registry token. A push to `main` updates `:latest` and the `image-latest` release archive after CI succeeds; the cron job rolls it out within five minutes. Run the autodeploy script manually for an immediate deploy:
 
 ```sh
 /home/naba/server/projects/naba-gallery/deploy/server-autodeploy.sh
@@ -161,7 +161,7 @@ The GHCR package is public, so the server can pull it without a registry token. 
 
 ### Deploying a specific commit
 
-The workflow also publishes `ghcr.io/arifkhan1990/naba-gallery:<commit-sha>`. Point `GALLERY_IMAGE` at that tag in the server env file and run the autodeploy script.
+The workflow publishes `ghcr.io/arifkhan1990/naba-gallery:<commit-sha>` and attaches the image archive to the `image-latest` release for the server. The autodeploy loop always uses the archive; the GHCR tag is kept for other consumers.
 
 ## Useful commands
 
