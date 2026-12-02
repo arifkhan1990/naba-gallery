@@ -13,6 +13,8 @@ pub async fn database() -> laravel::Result<()> {
         User::email.eq(&admin.email),
         create!(User {
             name: "Gallery Admin",
+            email: Some(admin.email.clone()),
+            phone: None::<String>,
             password: &admin.password,
             is_admin: true,
             ..

@@ -1,6 +1,7 @@
 use laravel::config::Section;
 
 use crate::models::PhotoSource;
+use crate::services::subjects;
 
 #[derive(Debug, Clone, Section)]
 pub struct GalleryStorage {
@@ -10,6 +11,9 @@ pub struct GalleryStorage {
     /// An optional CDN base URL, such as `https://images.example.com`.
     #[env("GALLERY_CDN_URL")]
     pub cdn_url: Option<String>,
+    /// The private disk that holds member-upload originals.
+    #[env("GALLERY_ORIGINALS_DISK", default = "gallery-originals")]
+    pub originals_disk: String,
 }
 
 #[derive(Debug, Clone, Section)]
@@ -25,11 +29,8 @@ pub struct GalleryAutomation {
     /// Comma-separated sources used by the scheduled import.
     #[env("GALLERY_SYNC_SOURCES", default = "picsum,openverse,wikimedia,cleveland,met,nasa")]
     pub sync_sources: String,
-    /// Comma-separated search subjects the scheduled import rotates through.
-    #[env(
-        "GALLERY_SYNC_QUERIES",
-        default = "landscape,mountain,forest,ocean,desert,city,architecture,portrait,street,wildlife,flowers,snow,waterfall,lake,sunset,valley,coast,autumn,night,river"
-    )]
+    /// Replaces the built-in per-source search subjects when not empty.
+    #[env("GALLERY_SYNC_QUERIES", default = "")]
     pub sync_queries: String,
     /// Replaces the rotated search subjects with one fixed subject.
     #[env("GALLERY_SYNC_QUERY")]
@@ -52,6 +53,10 @@ impl GalleryAutomation {
                 continue;
             };
 
+            if source.is_member_upload() {
+                continue;
+            }
+
             if !sources.contains(&source) {
                 sources.push(source);
             }
@@ -64,25 +69,30 @@ impl GalleryAutomation {
         }
     }
 
-    /// The search subjects the import rotates through before repeating one.
-    pub fn queries(&self) -> Vec<String> {
-        let mut queries = Vec::new();
-
-        for query in self.sync_queries.split(',') {
-            let query = query.trim();
-
-            if query.is_empty() {
-                continue;
-            }
-
-            let query = query.to_owned();
-
-            if !queries.contains(&query) {
-                queries.push(query);
-            }
+    /// The search subjects the import rotates through for this source.
+    ///
+    /// An explicit `GALLERY_SYNC_QUERIES` list replaces every pool; otherwise each kind of
+    /// source gets subjects its catalogue can actually answer.
+    pub fn queries_for(&self, source: PhotoSource) -> Vec<String> {
+        if !source.is_searchable() {
+            return Vec::new();
         }
 
-        queries
+        let custom = subjects::parse(&self.sync_queries);
+
+        if !custom.is_empty() {
+            return custom;
+        }
+
+        let defaults = match source {
+            PhotoSource::Openverse => subjects::PHOTO_SUBJECTS,
+            PhotoSource::Wikimedia => subjects::COMMONS_SUBJECTS,
+            PhotoSource::Met | PhotoSource::Cleveland => subjects::COLLECTION_SUBJECTS,
+            PhotoSource::Nasa => subjects::SPACE_SUBJECTS,
+            PhotoSource::Picsum | PhotoSource::Upload => return Vec::new(),
+        };
+
+        defaults.iter().map(|subject| (*subject).to_owned()).collect()
     }
 
     /// A single subject that replaces the rotation, when configured.

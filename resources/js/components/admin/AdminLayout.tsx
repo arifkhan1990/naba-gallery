@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
-import { ArrowUpRight, Images, LayoutDashboard, LogOut, Menu, UploadCloud, X } from 'lucide-react';
+import { ArrowUpRight, Images, Landmark, LayoutDashboard, LogOut, Menu, UploadCloud, X } from 'lucide-react';
 
 import type { SharedProps } from '../../types';
 import { cn, initials } from '../../lib/utils';
@@ -18,6 +18,7 @@ const navigation = [
     { href: '/admin', label: 'Overview', icon: LayoutDashboard, exact: true },
     { href: '/admin/photos', label: 'Photos', icon: Images, exact: false },
     { href: '/admin/imports', label: 'Imports', icon: UploadCloud, exact: false },
+    { href: '/admin/payouts', label: 'Payouts', icon: Landmark, exact: false },
 ];
 
 export default function AdminLayout({ children, title, subtitle, actions }: Props) {

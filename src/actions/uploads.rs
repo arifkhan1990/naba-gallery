@@ -1,0 +1,108 @@
+use laravel::model::create;
+
+use crate::actions::{ownership, photos as photo_actions};
+use crate::config::GalleryQuality;
+use crate::models::{Photo, PhotoSource, User};
+use crate::services::{images, storage as gallery_storage};
+
+pub struct NewUpload<'a> {
+    pub user: &'a User,
+    pub bytes: &'a [u8],
+    pub title: &'a str,
+    pub description: Option<String>,
+    pub tags: Vec<String>,
+}
+
+pub async fn store(payload: NewUpload<'_>) -> laravel::Result<Photo> {
+    let NewUpload {
+        user,
+        bytes,
+        title,
+        description,
+        tags,
+    } = payload;
+
+    if bytes.is_empty() {
+        return Err(invalid("photo", "The uploaded file was empty."));
+    }
+
+    if bytes.len() > 30 * 1024 * 1024 {
+        return Err(invalid("photo", "The photograph must be smaller than 30 MiB."));
+    }
+
+    let checksum = images::checksum(bytes);
+
+    if Photo::query().filter(Photo::checksum.eq(&checksum)).exists().await? {
+        return Err(invalid("photo", "This exact photograph is already in the archive."));
+    }
+
+    let processed = images::process(bytes)?;
+    let config = laravel::config();
+    let quality = config.section::<GalleryQuality>();
+
+    if quality.min_longest_side > 0 && processed.width.max(processed.height) < quality.min_longest_side {
+        return Err(invalid(
+            "photo",
+            format!(
+                "Upload a photograph whose longest side is at least {} pixels.",
+                quality.min_longest_side
+            ),
+        ));
+    }
+
+    let base = format!("photos/{}/{}", &checksum[..2], checksum);
+    let disk = gallery_storage::disk()?;
+    let originals = gallery_storage::originals_disk()?;
+    let original = format!("{base}/original.{}", processed.original_extension);
+
+    originals.put(&original, bytes).await?;
+    disk.put(&format!("{base}/thumb.jpg"), processed.thumb.as_slice())
+        .await?;
+    disk.put(&format!("{base}/medium.jpg"), processed.medium.as_slice())
+        .await?;
+    disk.put(&format!("{base}/large.jpg"), processed.large.as_slice())
+        .await?;
+
+    let source_id = laravel::str::uuid().to_string();
+    let slug = photo_actions::unique_slug(title, &source_id).await?;
+
+    let stored = create!(Photo {
+        slug,
+        title,
+        description,
+        source: PhotoSource::Upload,
+        source_id: &source_id,
+        source_url: None::<String>,
+        author: &user.name,
+        author_url: None::<String>,
+        license: "All rights reserved",
+        license_url: None::<String>,
+        storage_path: base,
+        original_extension: processed.original_extension,
+        width: processed.width,
+        height: processed.height,
+        orientation: processed.orientation,
+        color: processed.color,
+        dominant_color: processed.dominant_color,
+        placeholder: processed.placeholder,
+        checksum,
+        featured: false,
+        import_run_id: None::<i64>,
+        uploaded_by_id: Some(user.id),
+    })
+    .await?;
+
+    let tag_ids = photo_actions::resolve_tags(&tags).await?;
+
+    if !tag_ids.is_empty() {
+        stored.tags().attach(&tag_ids).await?;
+    }
+
+    ownership::grant_upload(&stored, user).await?;
+
+    Ok(stored)
+}
+
+fn invalid(field: &str, message: impl Into<String>) -> laravel::Error {
+    laravel::validation::InvalidInput::new().with(field, message).into()
+}

@@ -1,19 +1,45 @@
+use laravel::auth::Auth;
 use laravel::head::{self, Head, OgImage};
 use laravel::inertia::{self, Page, props};
 use laravel::storage::FileResponse;
 
 use crate::actions;
-use crate::models::Photo;
+use crate::models::{Auction, AuctionStatus, Photo, PhotoEvent, PhotoOwnership, User};
 use crate::services::storage as gallery_storage;
-pub async fn show(photo: Photo) -> laravel::Result<Page> {
+
+pub async fn show(photo: Photo, auth: Auth<User>) -> laravel::Result<Page> {
     actions::photos::increment_views(&photo).await?;
 
     let photo = Photo::query().with(Photo::tags).find_or_fail(photo.id).await?;
+    let viewer = auth.user().await?;
+    let ownership = PhotoOwnership::query()
+        .filter(PhotoOwnership::photo_id.eq(photo.id))
+        .with(PhotoOwnership::owner)
+        .first()
+        .await?;
+    let owner = ownership.as_ref().map(|ownership| (*ownership.owner).clone());
+    let viewer_is_owner = match (&viewer, &owner) {
+        (Some(viewer), Some(owner)) => viewer.id == owner.id || viewer.is_admin,
+        _ => false,
+    };
+    let provenance = PhotoEvent::query()
+        .filter(PhotoEvent::photo_id.eq(photo.id))
+        .order_by(PhotoEvent::created_at.desc())
+        .limit(30)
+        .get()
+        .await?;
+    let active_auction = Auction::query()
+        .filter(Auction::photo_id.eq(photo.id))
+        .filter(Auction::status.is_in([AuctionStatus::Scheduled, AuctionStatus::Live]))
+        .first()
+        .await?;
 
-    let description = photo
-        .description
-        .clone()
-        .unwrap_or_else(|| format!("An openly licensed photograph from {}.", photo.source.label()));
+    let description = photo.description.clone().unwrap_or_else(|| match photo.source {
+        crate::models::PhotoSource::Upload => {
+            format!("A member photograph by {}.", photo.author)
+        }
+        _ => format!("An openly licensed photograph from {}.", photo.source.label()),
+    });
 
     head::merge(
         Head::new()
@@ -24,14 +50,51 @@ pub async fn show(photo: Photo) -> laravel::Result<Page> {
 
     let related = related_photos(&photo).await?;
 
-    Ok(inertia::render("Gallery/Show", props! { photo, related, description }))
+    Ok(inertia::render(
+        "Gallery/Show",
+        props! {
+            photo,
+            related,
+            description,
+            ownership,
+            owner,
+            provenance,
+            active_auction,
+            viewer_is_owner,
+        },
+    ))
 }
 
-pub async fn download(photo: Photo) -> laravel::Result<FileResponse> {
+pub async fn download(photo: Photo, auth: Auth<User>) -> laravel::Result<FileResponse> {
+    let ownership = PhotoOwnership::query()
+        .filter(PhotoOwnership::photo_id.eq(photo.id))
+        .first()
+        .await?;
+
+    if ownership.is_some() {
+        let user = auth.user().await?;
+
+        laravel::abort_unless(
+            user.as_ref()
+                .is_some_and(|user| user.is_admin || Some(user.id) == ownership.as_ref().map(|o| o.owner_id)),
+            403,
+        )?;
+    }
+
     actions::photos::increment_downloads(&photo).await?;
 
-    let disk = gallery_storage::disk()?;
     let path = format!("{}/original.{}", photo.storage_path, photo.original_extension);
+    let disk = if ownership.is_some() {
+        let originals = gallery_storage::originals_disk()?;
+
+        if originals.exists(&path).await? {
+            originals
+        } else {
+            gallery_storage::disk()?
+        }
+    } else {
+        gallery_storage::disk()?
+    };
 
     Ok(disk
         .download(&path)?

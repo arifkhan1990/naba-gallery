@@ -1,13 +1,14 @@
-use laravel::model::{BelongsToMany, Faker, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, BelongsToMany, Faker, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 
-use crate::models::Photo;
+use crate::models::{Photo, User};
 
 #[model(route_key = "slug")]
 pub struct Collection {
     pub id: i64,
     pub visitor_id: String,
+    pub user_id: Option<i64>,
     pub name: String,
     pub slug: String,
     pub description: Option<String>,
@@ -18,6 +19,8 @@ pub struct Collection {
 
     #[belongs_to_many]
     pub photos: BelongsToMany<Photo>,
+    #[belongs_to]
+    pub user: BelongsTo<Option<User>>,
 }
 
 #[factory(Collection)]
@@ -29,6 +32,7 @@ impl CollectionFactory {
 
         create!(Collection {
             visitor_id: fake.uuid().to_string(),
+            user_id: None::<i64>,
             slug: format!("{}-{}", name.slug(), fake.alphanumeric(6).to_lowercase()),
             name,
             description: None::<String>,

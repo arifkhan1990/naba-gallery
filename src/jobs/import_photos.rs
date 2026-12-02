@@ -63,7 +63,7 @@ impl ImportPhotos {
                     break;
                 }
 
-                match actions::photos::import_remote(photo, Some(run.id)).await {
+                match actions::photos::import_remote(photo, Some(run.id), run.search_query.as_deref()).await {
                     Ok(actions::photos::ImportOutcome::Imported) => imported += 1,
                     Ok(actions::photos::ImportOutcome::Skipped) => skipped += 1,
                     Err(error) => {

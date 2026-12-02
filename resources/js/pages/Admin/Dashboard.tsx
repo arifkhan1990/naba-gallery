@@ -1,5 +1,18 @@
 import { Link } from '@inertiajs/react';
-import { ArrowRight, ArrowUpRight, Download, Eye, Heart, Images, FolderHeart, Import, Plus } from 'lucide-react';
+import {
+    ArrowRight,
+    ArrowUpRight,
+    Download,
+    Eye,
+    Gavel,
+    Heart,
+    Images,
+    FolderHeart,
+    Import,
+    Landmark,
+    Plus,
+    Wallet,
+} from 'lucide-react';
 
 import AdminLayout from '../../components/admin/AdminLayout';
 import type { AdminStats, ImportRun, Photo } from '../../types';
@@ -33,6 +46,9 @@ export default function AdminDashboard({ stats, recent_photos, recent_imports }:
                 <StatCard icon={Download} label="Downloads" value={stats.downloads} />
                 <StatCard icon={FolderHeart} label="Collections" value={stats.collections} />
                 <StatCard icon={Import} label="Import runs" value={stats.imports} />
+                <StatCard icon={Gavel} label="Live auctions" value={stats.active_auctions} />
+                <StatCard icon={Landmark} label="Platform fees (BDT)" value={Math.round(stats.fees_cents / 100)} />
+                <StatCard icon={Wallet} label="Pending payouts" value={stats.pending_payouts} />
             </div>
 
             <div className="mt-6 grid gap-6 xl:grid-cols-[1.35fr_0.65fr]">

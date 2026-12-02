@@ -8,10 +8,14 @@ import {
     Copy,
     Download,
     Eye,
+    Gavel,
     Heart,
+    History,
     Layers,
+    Lock,
     Maximize2,
     Tag as TagIcon,
+    UserRound,
 } from 'lucide-react';
 
 import Layout from '../../components/Layout';
@@ -20,16 +24,38 @@ import FavoriteButton from '../../components/gallery/FavoriteButton';
 import Lightbox from '../../components/gallery/Lightbox';
 import MasonryGrid from '../../components/gallery/MasonryGrid';
 import SmartImage from '../../components/gallery/SmartImage';
-import type { Photo, SharedProps } from '../../types';
-import { formatCount, formatDate, orientationLabel, photoAsset, photoDownloadUrl, sourceLabel } from '../../lib/utils';
+import type { Auction, Photo, PhotoEvent, PhotoOwnership, SharedProps, UserSummary } from '../../types';
+import {
+    formatCount,
+    formatDate,
+    formatDateTime,
+    orientationLabel,
+    photoAsset,
+    photoDownloadUrl,
+    sourceLabel,
+} from '../../lib/utils';
 
 interface Props {
     photo: Photo;
     related: Photo[];
     description: string;
+    ownership: PhotoOwnership | null;
+    owner: UserSummary | null;
+    provenance: PhotoEvent[];
+    active_auction: Auction | null;
+    viewer_is_owner: boolean;
 }
 
-export default function PhotoShow({ photo, related, description }: Props) {
+export default function PhotoShow({
+    photo,
+    related,
+    description,
+    ownership,
+    owner,
+    provenance,
+    active_auction,
+    viewer_is_owner,
+}: Props) {
     const page = usePage();
     const props = page.props as unknown as SharedProps;
     const favorited = props.favorite_ids?.includes(photo.id) ?? false;
@@ -89,6 +115,15 @@ export default function PhotoShow({ photo, related, description }: Props) {
                             </span>
                             <span className="size-1 rounded-full bg-line" />
                             <span>{photo.author}</span>
+                            {ownership && (
+                                <>
+                                    <span className="size-1 rounded-full bg-line" />
+                                    <span className="inline-flex items-center gap-1 font-medium text-ink">
+                                        <UserRound className="size-3" />
+                                        Owned by {owner?.name ?? 'a member'}
+                                    </span>
+                                </>
+                            )}
                             <span className="size-1 rounded-full bg-line" />
                             <span className="flex items-center gap-1">
                                 <CalendarDays className="size-3" />
@@ -115,13 +150,20 @@ export default function PhotoShow({ photo, related, description }: Props) {
                         <div className="flex flex-wrap items-center gap-2">
                             <FavoriteButton photoSlug={photo.slug} favorited={favorited} label tone="surface" />
                             <CollectionPicker photoId={photo.id} label tone="surface" placement="bottom" />
-                            <a
-                                href={photoDownloadUrl(photo)}
-                                className="inline-flex h-9 items-center gap-2 rounded-full bg-ink px-4 text-xs font-semibold text-canvas transition hover:bg-accent hover:text-accent-ink"
-                            >
-                                <Download className="size-3.5" />
-                                Download
-                            </a>
+                            {!ownership || viewer_is_owner ? (
+                                <a
+                                    href={photoDownloadUrl(photo)}
+                                    className="inline-flex h-9 items-center gap-2 rounded-full bg-ink px-4 text-xs font-semibold text-canvas transition hover:bg-accent hover:text-accent-ink"
+                                >
+                                    <Download className="size-3.5" />
+                                    Download
+                                </a>
+                            ) : (
+                                <span className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-muted">
+                                    <Lock className="size-3.5" />
+                                    Original is owner-only
+                                </span>
+                            )}
                             <button
                                 type="button"
                                 onClick={copyLink}
@@ -175,6 +217,17 @@ export default function PhotoShow({ photo, related, description }: Props) {
                                     )
                                 }
                             />
+                            {ownership && (
+                                <InfoRow
+                                    label="Current owner"
+                                    value={
+                                        <span className="inline-flex items-center gap-1.5">
+                                            <UserRound className="size-3.5 text-muted" />
+                                            {owner?.name ?? 'Member'}
+                                        </span>
+                                    }
+                                />
+                            )}
                             <InfoRow
                                 label="Source"
                                 value={
@@ -194,6 +247,41 @@ export default function PhotoShow({ photo, related, description }: Props) {
                                 }
                             />
                         </div>
+
+                        {(active_auction || viewer_is_owner) && (
+                            <div className="mt-5 rounded-2xl border border-accent/30 bg-accent/5 p-4">
+                                <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-accent">
+                                    <Gavel className="size-3.5" />
+                                    Ownership market
+                                </div>
+                                {active_auction ? (
+                                    <>
+                                        <p className="mt-2 text-sm font-semibold">This work is live at auction.</p>
+                                        <Link
+                                            href={`/auctions/${active_auction.id}`}
+                                            className="mt-3 inline-flex h-9 items-center gap-2 rounded-full bg-accent px-4 text-xs font-semibold text-accent-ink transition hover:bg-ink hover:text-canvas"
+                                        >
+                                            <Gavel className="size-3.5" />
+                                            View and bid
+                                        </Link>
+                                    </>
+                                ) : (
+                                    <>
+                                        <p className="mt-2 text-xs leading-relaxed text-muted">
+                                            You own the rights to exhibit and resell this work. Authorship stays with{' '}
+                                            {photo.author}.
+                                        </p>
+                                        <Link
+                                            href={`/auctions/create?photo_id=${photo.id}`}
+                                            className="mt-3 inline-flex h-9 items-center gap-2 rounded-full bg-ink px-4 text-xs font-semibold text-canvas transition hover:bg-accent hover:text-accent-ink"
+                                        >
+                                            <Gavel className="size-3.5" />
+                                            Auction ownership
+                                        </Link>
+                                    </>
+                                )}
+                            </div>
+                        )}
 
                         {photo.tags && photo.tags.length > 0 && (
                             <div className="mt-5">
@@ -216,6 +304,27 @@ export default function PhotoShow({ photo, related, description }: Props) {
                         )}
                     </aside>
                 </div>
+
+                {provenance.length > 0 && (
+                    <section className="mt-16 border-t border-line/70 pt-10">
+                        <div className="mb-6 flex items-center gap-2">
+                            <History className="size-4 text-accent" />
+                            <h2 className="font-display text-3xl tracking-tight">Provenance</h2>
+                        </div>
+                        <ol className="relative ml-3 border-l border-line">
+                            {provenance.map((event) => (
+                                <li key={event.id} className="mb-5 ml-6 last:mb-0">
+                                    <span className="absolute -left-[7px] mt-1.5 size-3 rounded-full border-2 border-canvas bg-accent" />
+                                    <p className="text-sm font-medium">{event.summary}</p>
+                                    <p className="mt-0.5 text-[11px] text-muted">
+                                        {event.actor_name ? `${event.actor_name} · ` : ''}
+                                        {formatDateTime(event.created_at)}
+                                    </p>
+                                </li>
+                            ))}
+                        </ol>
+                    </section>
+                )}
 
                 {related.length > 0 && (
                     <section className="mt-16 border-t border-line/70 pt-10">

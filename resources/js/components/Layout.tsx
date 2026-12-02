@@ -1,9 +1,22 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link, usePage } from '@inertiajs/react';
-import { Heart, Images, Info, LayoutGrid, Menu, Shield, X } from 'lucide-react';
+import { Link, router, usePage } from '@inertiajs/react';
+import {
+    Heart,
+    Images,
+    Info,
+    LayoutGrid,
+    LogIn,
+    LogOut,
+    Menu,
+    Presentation,
+    Shield,
+    UserRound,
+    Wallet,
+    X,
+} from 'lucide-react';
 
 import type { SharedProps } from '../types';
-import { cn } from '../lib/utils';
+import { cn, initials } from '../lib/utils';
 import BrandLogo from './BrandLogo';
 import ThemeToggle from './ThemeToggle';
 import Toast from './Toast';
@@ -15,6 +28,7 @@ interface Props {
 
 const navigation = [
     { href: '/', label: 'Explore', icon: LayoutGrid },
+    { href: '/exhibitions', label: 'Exhibitions', icon: Presentation },
     { href: '/collections', label: 'Collections', icon: Images },
     { href: '/favorites', label: 'Favorites', icon: Heart },
     { href: '/about', label: 'About', icon: Info },
@@ -30,6 +44,10 @@ export default function Layout({ children, wide = false }: Props) {
     useEffect(() => {
         setMenuOpen(false);
     }, [page.url]);
+
+    function logout() {
+        router.post('/logout');
+    }
 
     return (
         <div className="flex min-h-screen flex-col">
@@ -73,6 +91,44 @@ export default function Layout({ children, wide = false }: Props) {
                                 Admin
                             </Link>
                         )}
+
+                        {user ? (
+                            <div className="hidden items-center gap-1.5 sm:flex">
+                                <Link
+                                    href="/studio/wallet"
+                                    aria-label="Wallet"
+                                    className="flex size-9 items-center justify-center rounded-full border border-line bg-surface/70 text-muted transition hover:border-ink/30 hover:text-ink"
+                                >
+                                    <Wallet className="size-4" />
+                                </Link>
+                                <Link
+                                    href="/studio"
+                                    className="flex items-center gap-2 rounded-full border border-line bg-surface/70 py-1.5 pl-1.5 pr-3 text-left transition hover:border-ink/30"
+                                >
+                                    <span className="flex size-6 items-center justify-center rounded-full bg-accent text-[10px] font-bold text-accent-ink">
+                                        {initials(user.name)}
+                                    </span>
+                                    <span className="max-w-24 truncate text-xs font-semibold">{user.name}</span>
+                                </Link>
+                                <button
+                                    type="button"
+                                    onClick={logout}
+                                    aria-label="Sign out"
+                                    className="flex size-9 items-center justify-center rounded-full border border-line bg-surface/70 text-muted transition hover:border-red-300 hover:text-red-500"
+                                >
+                                    <LogOut className="size-4" />
+                                </button>
+                            </div>
+                        ) : (
+                            <Link
+                                href="/login"
+                                className="hidden h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-xs font-semibold text-canvas transition hover:bg-accent hover:text-accent-ink sm:flex"
+                            >
+                                <LogIn className="size-3.5" />
+                                Sign in
+                            </Link>
+                        )}
+
                         <Link
                             href="/favorites"
                             aria-label="Favorites"
@@ -119,6 +175,33 @@ export default function Layout({ children, wide = false }: Props) {
                                     </Link>
                                 );
                             })}
+                            {user && (
+                                <>
+                                    <Link
+                                        href="/studio"
+                                        className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-muted transition hover:bg-panel hover:text-ink"
+                                    >
+                                        <UserRound className="size-4" />
+                                        Studio
+                                    </Link>
+                                    <Link
+                                        href="/studio/wallet"
+                                        className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-muted transition hover:bg-panel hover:text-ink"
+                                    >
+                                        <Wallet className="size-4" />
+                                        Wallet
+                                    </Link>
+                                </>
+                            )}
+                            {!user && (
+                                <Link
+                                    href="/login"
+                                    className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-accent transition hover:bg-panel"
+                                >
+                                    <LogIn className="size-4" />
+                                    Sign in
+                                </Link>
+                            )}
                             {user?.is_admin && (
                                 <Link
                                     href="/admin"
@@ -127,6 +210,16 @@ export default function Layout({ children, wide = false }: Props) {
                                     <Shield className="size-4" />
                                     Admin panel
                                 </Link>
+                            )}
+                            {user && (
+                                <button
+                                    type="button"
+                                    onClick={logout}
+                                    className="flex items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium text-muted transition hover:bg-panel hover:text-ink"
+                                >
+                                    <LogOut className="size-4" />
+                                    Sign out
+                                </button>
                             )}
                         </nav>
                     </div>

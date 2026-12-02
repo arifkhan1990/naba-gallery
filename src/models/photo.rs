@@ -1,9 +1,9 @@
-use laravel::model::{BelongsTo, BelongsToMany, Faker, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, BelongsToMany, Faker, HasOne, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{ImportRun, Tag};
+use crate::models::{ImportRun, PhotoOwnership, Tag, User};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -14,6 +14,7 @@ pub enum PhotoSource {
     Cleveland,
     Met,
     Nasa,
+    Upload,
 }
 
 impl PhotoSource {
@@ -44,6 +45,7 @@ impl PhotoSource {
             PhotoSource::Cleveland => "cleveland",
             PhotoSource::Met => "met",
             PhotoSource::Nasa => "nasa",
+            PhotoSource::Upload => "upload",
         }
     }
 
@@ -55,6 +57,7 @@ impl PhotoSource {
             PhotoSource::Cleveland => "Cleveland Museum of Art",
             PhotoSource::Met => "The Met",
             PhotoSource::Nasa => "NASA",
+            PhotoSource::Upload => "Member upload",
         }
     }
 
@@ -68,6 +71,7 @@ impl PhotoSource {
             "cleveland" => Some(PhotoSource::Cleveland),
             "met" => Some(PhotoSource::Met),
             "nasa" => Some(PhotoSource::Nasa),
+            "upload" => Some(PhotoSource::Upload),
             _ => None,
         }
     }
@@ -80,6 +84,7 @@ impl PhotoSource {
             PhotoSource::Cleveland => "https://www.clevelandart.org/open-access",
             PhotoSource::Met => "https://www.metmuseum.org/art/collection",
             PhotoSource::Nasa => "https://images.nasa.gov",
+            PhotoSource::Upload => "/studio/photos",
         }
     }
 
@@ -91,6 +96,7 @@ impl PhotoSource {
             PhotoSource::Cleveland => "CC0",
             PhotoSource::Met => "CC0",
             PhotoSource::Nasa => "NASA media guidelines",
+            PhotoSource::Upload => "All rights reserved",
         }
     }
 
@@ -104,6 +110,7 @@ impl PhotoSource {
             PhotoSource::Cleveland => "Open-access highlights from the Cleveland Museum of Art's CC0 collection.",
             PhotoSource::Met => "Public-domain artworks from The Metropolitan Museum of Art's open access collection.",
             PhotoSource::Nasa => "Space and Earth imagery from NASA's public image library.",
+            PhotoSource::Upload => "A photograph uploaded and owned by a Naba Gallery member.",
         }
     }
 
@@ -116,7 +123,11 @@ impl PhotoSource {
     }
 
     pub fn is_searchable(self) -> bool {
-        !matches!(self, PhotoSource::Picsum)
+        !matches!(self, PhotoSource::Picsum | PhotoSource::Upload)
+    }
+
+    pub fn is_member_upload(self) -> bool {
+        matches!(self, PhotoSource::Upload)
     }
 }
 
@@ -201,6 +212,7 @@ pub struct Photo {
     #[default]
     pub favorites_count: i64,
     pub import_run_id: Option<i64>,
+    pub uploaded_by_id: Option<i64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -208,6 +220,10 @@ pub struct Photo {
     pub tags: BelongsToMany<Tag>,
     #[belongs_to]
     pub import_run: BelongsTo<Option<ImportRun>>,
+    #[belongs_to]
+    pub uploaded_by: BelongsTo<Option<User>>,
+    #[has_one]
+    pub ownership: HasOne<Option<PhotoOwnership>>,
 }
 
 #[factory(Photo)]
@@ -241,6 +257,7 @@ impl PhotoFactory {
             placeholder: "data:image/jpeg;base64,",
             checksum: format!("{compact}{compact}"),
             import_run_id: None::<i64>,
+            uploaded_by_id: None::<i64>,
         })
     }
 }

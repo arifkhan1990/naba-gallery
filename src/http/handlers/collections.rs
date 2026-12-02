@@ -1,10 +1,11 @@
+use laravel::auth::Auth;
 use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use laravel::model::create;
 use laravel::prelude::*;
 use serde::Serialize;
 
-use crate::models::{Collection, Photo};
+use crate::models::{Collection, Photo, User};
 use crate::support::visitor_id;
 
 #[derive(Serialize)]
@@ -30,10 +31,18 @@ pub struct NewCollection {
     pub photo_id: Option<i64>,
 }
 
-pub async fn index(session: Session) -> laravel::Result<Page> {
-    let visitor = visitor_id(&session);
-    let collections = Collection::query()
-        .filter(Collection::visitor_id.eq(&visitor))
+pub async fn index(auth: Auth<User>, session: Session) -> laravel::Result<Page> {
+    let user = auth.user().await?;
+    let mut query = Collection::query();
+
+    if let Some(user) = &user {
+        query = query.filter(Collection::user_id.eq(user.id));
+    } else {
+        let visitor = visitor_id(&session);
+        query = query.filter(Collection::visitor_id.eq(&visitor));
+    }
+
+    let collections = query
         .with_count(Collection::photos)
         .with(Collection::photos.query(|photos| photos.order_by(Photo::created_at.desc()).limit(4)))
         .order_by(Collection::created_at.desc())
@@ -69,12 +78,18 @@ pub async fn index(session: Session) -> laravel::Result<Page> {
     Ok(inertia::render("Collections/Index", props! { collections }))
 }
 
-pub async fn store(session: Session, Valid(input): Valid<NewCollection>) -> laravel::Result<Redirect> {
+pub async fn store(
+    auth: Auth<User>,
+    session: Session,
+    Valid(input): Valid<NewCollection>,
+) -> laravel::Result<Redirect> {
+    let user = auth.user().await?;
     let visitor = visitor_id(&session);
     let slug = unique_slug(&input.name).await?;
 
     let collection = create!(Collection {
         visitor_id: visitor,
+        user_id: user.map(|user| user.id),
         name: &input.name,
         slug,
         description: input.description.clone(),
@@ -91,9 +106,9 @@ pub async fn store(session: Session, Valid(input): Valid<NewCollection>) -> lara
     Ok(Redirect::back())
 }
 
-pub async fn show(collection: Collection, session: Session) -> laravel::Result<Page> {
-    let visitor = visitor_id(&session);
-    let is_owner = collection.visitor_id == visitor;
+pub async fn show(collection: Collection, auth: Auth<User>, session: Session) -> laravel::Result<Page> {
+    let user = auth.user().await?;
+    let is_owner = owns(&collection, user.as_ref(), &session);
 
     laravel::abort_unless(collection.is_public || is_owner, 404)?;
 
@@ -120,16 +135,26 @@ pub async fn show(collection: Collection, session: Session) -> laravel::Result<P
     ))
 }
 
-pub async fn destroy(collection: Collection, session: Session) -> laravel::Result<Redirect> {
-    let visitor = visitor_id(&session);
+pub async fn destroy(collection: Collection, auth: Auth<User>, session: Session) -> laravel::Result<Redirect> {
+    let user = auth.user().await?;
 
-    laravel::abort_unless(collection.visitor_id == visitor, 404)?;
+    laravel::abort_unless(owns(&collection, user.as_ref(), &session), 404)?;
 
     collection.delete().await?;
 
     inertia::flash("toast", "Collection deleted.")?;
 
     Ok(Redirect::to("/collections"))
+}
+
+fn owns(collection: &Collection, user: Option<&User>, session: &Session) -> bool {
+    match (collection.user_id, user) {
+        (Some(owner_id), Some(user)) => owner_id == user.id,
+        (None, None) => session
+            .get::<String>("visitor_id")
+            .is_some_and(|visitor| visitor == collection.visitor_id),
+        _ => false,
+    }
 }
 
 async fn unique_slug(name: &str) -> laravel::Result<String> {

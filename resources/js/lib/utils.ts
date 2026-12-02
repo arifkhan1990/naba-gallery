@@ -55,6 +55,7 @@ export const photoSources: Array<{ value: PhotoSource; label: string }> = [
     { value: 'cleveland', label: 'Cleveland Museum of Art' },
     { value: 'met', label: 'The Met' },
     { value: 'nasa', label: 'NASA' },
+    { value: 'upload', label: 'Member uploads' },
 ];
 
 export function sourceLabel(source: string): string {
@@ -100,4 +101,81 @@ export function initials(name: string): string {
         .slice(0, 2)
         .map((part) => part.charAt(0).toUpperCase())
         .join('');
+}
+
+export function formatMoney(cents: number, currency = 'BDT'): string {
+    const symbol = currency.toUpperCase() === 'BDT' ? '৳' : currency.toUpperCase() === 'USD' ? '$' : '';
+    const value = Math.abs(cents) / 100;
+    const formatted = new Intl.NumberFormat('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    }).format(value);
+
+    return `${cents < 0 ? '-' : ''}${symbol}${formatted}`;
+}
+
+export function formatMoneyBoth(cents: number, currency = 'BDT', usdRate = 0): string {
+    const primary = formatMoney(cents, currency);
+
+    if (currency.toUpperCase() === 'BDT' && usdRate > 0) {
+        const usd = formatMoney(Math.round(cents / usdRate), 'USD');
+        return `${primary} (~${usd})`;
+    }
+
+    return primary;
+}
+
+export function formatDateTime(value: string): string {
+    return new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
+}
+
+export function timeLeft(value: string | null, now = Date.now()): string {
+    if (!value) return '—';
+
+    const seconds = Math.max(0, Math.round((new Date(value).getTime() - now) / 1000));
+    const days = Math.floor(seconds / 86_400);
+    const hours = Math.floor((seconds % 86_400) / 3_600);
+    const minutes = Math.floor((seconds % 3_600) / 60);
+    const remainder = seconds % 60;
+
+    if (days > 0) return `${days}d ${hours}h`;
+    if (hours > 0) return `${hours}h ${minutes}m`;
+    if (minutes > 0) return `${minutes}m ${remainder}s`;
+    return `${remainder}s`;
+}
+
+export function auctionStatusLabel(status: string): string {
+    return status.charAt(0).toUpperCase() + status.slice(1);
+}
+
+export function payoutStatusLabel(status: string): string {
+    return status.charAt(0).toUpperCase() + status.slice(1);
+}
+
+export function localInputToIso(value: string): string {
+    if (!value) return '';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? '' : date.toISOString();
+}
+
+export function paymentProviderLabel(provider: string): string {
+    const labels: Record<string, string> = {
+        bkash: 'bKash',
+        sslcommerz: 'SSLCommerz',
+        stripe: 'Stripe',
+    };
+
+    return labels[provider] ?? provider;
+}
+
+export function paymentStatusLabel(status: string): string {
+    const labels: Record<string, string> = {
+        pending: 'Pending',
+        processing: 'Awaiting payment',
+        succeeded: 'Paid',
+        failed: 'Failed',
+        cancelled: 'Cancelled',
+    };
+
+    return labels[status] ?? status;
 }

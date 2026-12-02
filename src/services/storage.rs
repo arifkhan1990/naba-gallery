@@ -8,6 +8,12 @@ pub fn disk() -> laravel::Result<Disk> {
     laravel::storage::disk(&name)
 }
 
+pub fn originals_disk() -> laravel::Result<Disk> {
+    let name = laravel::config().section::<GalleryStorage>().originals_disk.clone();
+
+    laravel::storage::disk(&name)
+}
+
 pub fn cdn_base() -> Option<String> {
     laravel::config()
         .section::<GalleryStorage>()

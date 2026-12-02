@@ -43,6 +43,7 @@ pub async fn fetch(
         PhotoSource::Cleveland => fetch_cleveland(query, page, per_page).await,
         PhotoSource::Met => fetch_met(query, page, per_page).await,
         PhotoSource::Nasa => fetch_nasa(query, page, per_page).await,
+        PhotoSource::Upload => Err(laravel::Error::msg("member uploads are not imported")),
     }
 }
 

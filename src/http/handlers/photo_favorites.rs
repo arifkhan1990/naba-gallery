@@ -1,26 +1,32 @@
+use laravel::auth::Auth;
 use laravel::db;
 use laravel::inertia;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 
-use crate::models::{Favorite, Photo};
+use crate::models::{Favorite, Photo, User};
 use crate::support::visitor_id;
 
-pub async fn store(photo: Photo, session: Session) -> laravel::Result<Redirect> {
+pub async fn store(photo: Photo, auth: Auth<User>, session: Session) -> laravel::Result<Redirect> {
+    let user = auth.user().await?;
     let visitor = visitor_id(&session);
-    let existing = Favorite::first_where(Favorite::photo_id.eq(photo.id) & Favorite::visitor_id.eq(&visitor)).await?;
+    let existing = matching_favorite(&photo, user.as_ref(), &visitor).await?;
 
     if existing.is_none() {
         create!(Favorite {
             photo: &photo,
             visitor_id: visitor,
+            user_id: user.as_ref().map(|user| user.id),
         })
         .await?;
 
-        db::table("photos")
-            .filter(db::col("id").eq(photo.id))
-            .increment("favorites_count", 1)
-            .await?;
+        let mut photo = photo;
+        let count = db::table("favorites")
+            .filter(db::col("photo_id").eq(photo.id))
+            .count()
+            .await? as i64;
+
+        update!(photo { favorites_count: count }).await?;
 
         inertia::flash("toast", "Saved to your favorites.")?;
     }
@@ -28,9 +34,10 @@ pub async fn store(photo: Photo, session: Session) -> laravel::Result<Redirect> 
     Ok(Redirect::back())
 }
 
-pub async fn destroy(photo: Photo, session: Session) -> laravel::Result<Redirect> {
+pub async fn destroy(photo: Photo, auth: Auth<User>, session: Session) -> laravel::Result<Redirect> {
+    let user = auth.user().await?;
     let visitor = visitor_id(&session);
-    let favorite = Favorite::first_where(Favorite::photo_id.eq(photo.id) & Favorite::visitor_id.eq(&visitor)).await?;
+    let favorite = matching_favorite(&photo, user.as_ref(), &visitor).await?;
 
     if let Some(favorite) = favorite {
         favorite.delete().await?;
@@ -47,4 +54,18 @@ pub async fn destroy(photo: Photo, session: Session) -> laravel::Result<Redirect
     }
 
     Ok(Redirect::back())
+}
+
+async fn matching_favorite(photo: &Photo, user: Option<&User>, visitor: &str) -> laravel::Result<Option<Favorite>> {
+    let mut query = Favorite::query().filter(Favorite::photo_id.eq(photo.id));
+
+    if let Some(user) = user {
+        query = query.filter(Favorite::user_id.eq(user.id));
+    } else {
+        query = query
+            .filter(Favorite::visitor_id.eq(visitor))
+            .filter(Favorite::user_id.is_null());
+    }
+
+    query.first().await
 }

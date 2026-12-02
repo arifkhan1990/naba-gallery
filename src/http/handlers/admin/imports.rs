@@ -49,6 +49,10 @@ pub async fn store(Valid(input): Valid<NewImport>) -> laravel::Result<Redirect> 
         invalid!(source => "Choose one of the available sources.");
     };
 
+    if source.is_member_upload() {
+        invalid!(source => "Member uploads cannot be imported.");
+    }
+
     let run = create!(ImportRun {
         source,
         search_query: input.query.clone(),

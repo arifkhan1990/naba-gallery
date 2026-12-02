@@ -7,7 +7,7 @@ use laravel::storage;
 use laravel::testing::prelude::*;
 
 use app::jobs::ImportPhotos;
-use app::models::{ImportRun, ImportStatus, Photo, PhotoSource, User};
+use app::models::{ImportRun, ImportStatus, Photo, PhotoSource, Tag, User};
 
 fn sample_png() -> Vec<u8> {
     sample_png_at(1600, 1200)
@@ -290,6 +290,45 @@ async fn an_openverse_import_keeps_credit_and_tags(app: Application) -> laravel:
     assert_eq!(photo.license, "CC BY-SA 4.0");
     assert_eq!(photo.tags().count().await?, 2);
     app.assert_database_count("photos", 1).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_import_tags_the_photo_with_its_search_subject(_app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("public")?;
+    let image = sample_png();
+    let _http = client::fake()
+        .with(
+            "api.openverse.org/*",
+            json!({
+                "results": [{
+                    "id": "subject-photo",
+                    "title": "Morning coffee",
+                    "url": "https://images.example.com/coffee.png",
+                    "creator": "A Photographer",
+                    "license": "cc0",
+                    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+                }]
+            }),
+        )
+        .with(
+            "images.example.com/*",
+            client::response().header("content-type", "image/png").body(image),
+        );
+
+    let run = queued_import(PhotoSource::Openverse, Some("coffee")).await?;
+
+    ImportPhotos { import_run_id: run.id }.dispatch_sync().await?;
+
+    let photo = Photo::first_where(Photo::source_id.eq("subject-photo"))
+        .await?
+        .expect("the photo should be stored");
+
+    assert_eq!(photo.tags().count().await?, 1);
+    Tag::first_where(Tag::slug.eq("coffee"))
+        .await?
+        .expect("the search subject should be attached as a tag");
 
     Ok(())
 }

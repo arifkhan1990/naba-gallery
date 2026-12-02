@@ -2,7 +2,7 @@
 
 A full-stack image gallery built with **Laravel for Rust**, **Inertia v3**, **React 19**, **TypeScript**, and **Tailwind CSS 4**.
 
-Naba Gallery imports photographs from open online sources, downloads and stores the originals, generates web-ready variants, and presents them in a fast masonry gallery with search, filters, lightbox, favorites, and collections.
+Naba Gallery imports photographs from open online sources and also lets members upload their own work. It presents everything in a fast masonry gallery, then adds passwordless member studios, shared exhibition rooms, and timed ownership auctions with an escrow-backed wallet.
 
 ## Features
 
@@ -19,10 +19,24 @@ Naba Gallery imports photographs from open online sources, downloads and stores 
 - Public collection sharing by slug
 - Auto light/dark theme with a manual toggle
 
+### Members, exhibitions & auctions
+
+- Passwordless sign-in with a six-digit code sent by email or SMS
+- Studio with uploads, owned-photo inventory, collections, and wallet
+- Exhibition rooms with co-exhibitors invited by email or phone
+- Add owned photographs from uploads, purchases, or collections
+- Timed ownership auctions with escrow holds, minimum increments, reserves, buyouts, and anti-sniping extensions
+- 10% platform fee per settled sale; the rest is credited to the seller's wallet
+- Authorship never changes; ownership, exhibition, resale, and licensing rights transfer
+- Per-image provenance timeline (upload, exhibitions, listings, sales)
+- Withdrawal requests reviewed in the admin payout queue
+- Wallet top-ups through bKash, SSLCommerz, or Stripe — provider sandbox, local sandbox, or live keys
+- Queued email/SMS notifications when a bidder is outbid, wins, or sells a work
+
 ### Admin studio
 
 - Session login with admin-only guard and login throttling
-- Dashboard with archive statistics and recent activity
+- Dashboard with archive, auction, platform-fee, and payout statistics
 - Photo browser with search, source filter, edit, feature, and delete
 - Import panel with live progress (polling), counts, errors, and history
 - CLI import command for seeding or batch work
@@ -37,6 +51,7 @@ Naba Gallery imports photographs from open online sources, downloads and stores 
 | Backend | `laravel-rust` 0.1 |
 | Database | PostgreSQL 17 |
 | Queue | Database queue (`jobs` table) |
+| Marketplace | Escrow wallet ledger, 10% platform fee, timed auctions |
 | Storage | Configurable gallery disk (public/S3), served through `/media` |
 | Frontend | Inertia v3 + React 19 + TypeScript + Tailwind 4 |
 | Images | `image` crate: JPEG/PNG/WebP/GIF decode, JPEG variants, LQIP placeholder |
@@ -76,6 +91,107 @@ ADMIN_PASSWORD=password
 ```
 
 Sign in at <http://localhost:8000/admin/login> and change the password in production.
+
+## Member sign-in
+
+Open <http://localhost:8000/login> and enter an email address or phone number. Naba Gallery sends a six-digit code; verifying it creates the account on first use, with no password or signup form.
+
+- Email codes use the configured mailer. Locally `MAIL_MAILER=log`, so the code appears in the server log.
+- SMS codes use `SMS_SENDER=log` locally and Telnyx in production. Set `LOG_LEVEL=info,laravel::sms=debug` to see SMS bodies locally.
+- Codes expire after ten minutes, allow five attempts, and are rate limited per destination and IP.
+
+## Exhibitions
+
+1. Sign in and open **Studio → Upload photograph**.
+2. Open **Exhibitions → New exhibition**, give the room a title, visibility, and optional dates.
+3. Add owned photographs, then publish the room.
+4. Invite co-exhibitors by email or phone. They sign in with a code, accept the invitation, and add photographs they own.
+5. Public rooms appear at `/exhibitions`; private and draft rooms are visible only to members.
+
+A room can mix uploads, purchased works, and photos pulled from a member's collections.
+
+## Auctions and ownership
+
+- A seller can list any photograph they currently own. The photo must already be in an exhibition when an exhibition is selected.
+- Bids are placed in whole BDT. Each bid holds its full amount in the bidder's wallet until it is outbid or the auction settles.
+- The minimum next bid is the current bid plus the seller's increment. Reserves are supported; a sale below the reserve ends without a transfer.
+- A buyout price settles immediately at the buyout amount.
+- A bid in the last two minutes extends the auction by two minutes to prevent sniping.
+- Settlement runs every minute (`SettleAuctions`) or manually with `cargo run -- auctions:settle`.
+- On settlement the winner's held funds are captured, a 10% platform fee is recorded, and the seller receives the net amount. Ownership moves to the winner; `photos.author` is never changed.
+- The new owner can exhibit, download the original, resell, or remove the work from exhibition rooms. The provenance timeline on the photo page records every step.
+
+### Wallets, fees, and payouts
+
+All amounts are integer minor units (`poisha` for BDT); no floating-point money is stored. A wallet has `balance_cents` and `held_cents`; available funds are the difference. The platform fee is snapshotted on each auction so later fee-config changes do not alter live sales.
+
+Sellers request withdrawals from **Studio → Wallet**. An admin reviews them at **Admin → Payouts**. Rejecting a request refunds the amount; marking it paid closes the request.
+
+For local testing, `.env` sets `MONEY_DEMO_TOPUPS=true`, which shows an **Add demo funds** button in the wallet. Keep it `false` in production; use the payment gateways below for real top-ups.
+
+### Payment gateways
+
+Wallet top-ups support bKash, SSLCommerz, and Stripe. Each provider has two modes:
+
+- **Provider sandbox** — add sandbox credentials and the app uses the provider's own test checkout.
+- **Local sandbox** — leave the credentials empty and `PAYMENTS_SANDBOX=true`; the app shows `/payments/sandbox/...` with Approve, Fail, and Cancel buttons. No keys or real money are needed.
+
+```ini
+PAYMENTS_SANDBOX=true
+PAYMENTS_PROVIDERS=bkash,sslcommerz,stripe
+
+BKASH_MODE=sandbox
+BKASH_APP_KEY=
+BKASH_APP_SECRET=
+BKASH_USERNAME=
+BKASH_PASSWORD=
+
+SSLCOMMERZ_MODE=sandbox
+SSLCOMMERZ_STORE_ID=
+SSLCOMMERZ_STORE_PASSWORD=
+
+STRIPE_MODE=test
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
+STRIPE_CURRENCY=USD
+```
+
+Add the matching sandbox keys and the same code starts using the provider sandbox. For production, set `PAYMENTS_SANDBOX=false`, switch the modes to live, and add the live keys. Provider sandboxes need to reach your callback URLs, so when testing with real sandbox keys locally set `APP_URL` to a public tunnel (for example ngrok) rather than `localhost`.
+
+Provider callbacks:
+
+| Provider | URL |
+| --- | --- |
+| bKash | `/payments/bkash/callback` |
+| SSLCommerz success / fail / cancel / IPN | `/payments/sslcommerz/{success,fail,cancel,ipn}` |
+| Stripe return / webhook | `/payments/stripe/return`, `/payments/stripe/webhook` |
+
+A top-up is credited only after the provider confirms it: bKash executes and checks the amount, SSLCommerz validates with its validator API, and Stripe verifies the checkout session or the signed webhook. Payment intents and wallet credits are idempotent, so retries and duplicate callbacks cannot credit twice. Stripe charges in the configured `STRIPE_CURRENCY` (default USD) using the display conversion rate, while the wallet is credited in the base ledger currency.
+
+### Auction notifications
+
+Outbid bidders and auction winners, plus sellers of settled works, receive email and SMS notifications. They are queued through the normal queue worker, so a slow mail or SMS provider never blocks a bid or settlement. Configure `MAIL_MAILER` and `SMS_SENDER` as described above; in local development both channels write to the log.
+
+### Protected originals
+
+Imported open-license photos remain downloadable. For member-uploaded and purchased photos, `/photos/{slug}/download` and `/media/.../original.*` require the current owner (or an admin); the public web sizes remain visible.
+
+Member-upload originals are written to a separate private disk, `GALLERY_ORIGINALS_DISK` (default `gallery-originals`, backed by `storage/app/originals`). The `/media` route streams them through the app and never redirects an owner-only original to the CDN. For S3, add a private bucket and set:
+
+```ini
+GALLERY_ORIGINALS_DISK=gallery-originals-s3
+GALLERY_ORIGINALS_S3_BUCKET=naba-gallery-originals
+GALLERY_ORIGINALS_S3_REGION=eu-central-1
+GALLERY_ORIGINALS_S3_KEY=...
+GALLERY_ORIGINALS_S3_SECRET=...
+GALLERY_ORIGINALS_S3_PATH_STYLE=false
+```
+
+Keep the bucket private. The public CDN/bucket should contain only the generated web sizes and imported open-license originals. Local `.env` files and `storage/app/originals` are git-ignored; never commit provider secrets or member originals. To move existing owned originals from the old gallery disk to the private originals disk:
+
+```sh
+cargo run -- gallery:originals:sync
+```
 
 ## Importing photographs
 
@@ -121,30 +237,46 @@ Limits: 1–200 photographs per run. Duplicates are skipped by remote ID and SHA
 
 Public pages never hotlink the remote image. They request `/media/...`, which serves the configured gallery disk (local or S3) and redirects to `GALLERY_CDN_URL` when one is set.
 
-## Scheduled imports
+## Scheduled work
 
-The scheduler imports new photographs every 30 minutes:
+The scheduler imports new photographs every 30 minutes and settles due auctions every minute:
 
 ```ini
 GALLERY_AUTO_IMPORT=true
 GALLERY_AUTO_IMPORT_COUNT=40
 GALLERY_MAX_PHOTOS=2500
 GALLERY_SYNC_SOURCES=picsum,openverse,wikimedia,cleveland,met,nasa
-GALLERY_SYNC_QUERIES=landscape,mountain,forest,ocean,desert,city,architecture,portrait,street,wildlife,flowers,snow,waterfall,lake,sunset,valley,coast,autumn,night,river
+GALLERY_SYNC_QUERIES=
 GALLERY_SYNC_QUERY=
 GALLERY_MIN_LONGEST_SIDE=1600
 ```
 
 The run splits `GALLERY_AUTO_IMPORT_COUNT` across the configured sources, rotates the
-least-used subject from `GALLERY_SYNC_QUERIES`, and resumes each subject from the
-results earlier runs already consumed, so a short run still moves forward instead of
-re-reading page one. It continues when one source is unavailable and stops once the
-archive reaches `GALLERY_MAX_PHOTOS`.
+least-used subject, and resumes each subject from the results earlier runs already
+consumed, so a short run still moves forward instead of re-reading page one. It
+continues when one source is unavailable and stops once the archive reaches
+`GALLERY_MAX_PHOTOS`.
+
+Out of the box each kind of source uses a subject pool from
+`src/services/subjects.rs`:
+
+- **Openverse** rotates the full editorial category list: technology, business,
+  e-commerce, people, health, fashion, architecture, food, nature, travel, education,
+  and the niche subjects around them.
+- **Wikimedia Commons** rotates subjects that featured pictures actually cover:
+  landscapes, architecture, transport, wildlife, food, and craft.
+- **The Met and Cleveland** rotate catalogue subjects such as portraits, still life,
+  flowers, fashion, and sculpture.
+- **NASA** rotates space and Earth subjects.
+
+Each imported photograph is tagged with its search subject, so the category shows up in
+the gallery's tag filters. Set `GALLERY_SYNC_QUERIES` to a comma-separated list to
+replace every pool, or `GALLERY_SYNC_QUERY` to pin one subject for every searchable
+source.
 
 Picsum lists about 1000 photographs in total, and anonymous Openverse requests stop
 after 240 results per subject, which is why the importer rotates subjects instead of
-draining a single search. Set `GALLERY_SYNC_QUERY` to pin one subject for every
-searchable source.
+draining a single search.
 
 Run it manually with:
 
@@ -178,9 +310,19 @@ Key environment variables:
 | `GALLERY_AUTO_IMPORT` / `GALLERY_AUTO_IMPORT_COUNT` | Enable the scheduled sync and set the total images per run |
 | `GALLERY_MAX_PHOTOS` | Stop the automatic import at this photograph count (default `2500`) |
 | `GALLERY_SYNC_SOURCES` | Comma-separated source list for the scheduled sync |
-| `GALLERY_SYNC_QUERIES` | Search subjects rotated across scheduled runs |
+| `GALLERY_SYNC_QUERIES` | Comma-separated list that replaces the built-in per-source subjects |
 | `GALLERY_SYNC_QUERY` | Optional single subject that replaces the rotation |
 | `GALLERY_MIN_LONGEST_SIDE` | Reject imports below this longest side (default `1600`) |
+| `MONEY_CURRENCY` | Ledger currency, default `BDT` |
+| `MONEY_USD_RATE` | Display-only BDT-per-USD rate (default `120`) |
+| `MONEY_PLATFORM_FEE_PERCENT` | Platform fee on new auctions (default `10`) |
+| `MONEY_MIN_WITHDRAWAL_CENTS` | Minimum withdrawal in minor units (default `50000` = ৳500) |
+| `MONEY_DEMO_TOPUPS` | Show a local-only demo top-up button |
+| `PAYMENTS_*`, `BKASH_*`, `SSLCOMMERZ_*`, `STRIPE_*` | Payment gateways, modes, and credentials |
+| `GALLERY_ORIGINALS_DISK` | Private disk for member originals (default `gallery-originals`) |
+| `GALLERY_ORIGINALS_S3_*` | Optional private S3 bucket for originals |
+| `SMS_SENDER` / `SMS_FROM` / `TELNYX_KEY` | SMS delivery for sign-in codes and invitations |
+| `MAIL_MAILER` / `RESEND_API_KEY` | Email delivery for sign-in codes and invitations |
 
 ### S3 / CDN
 
@@ -219,7 +361,7 @@ npm run check
 npm run build
 ```
 
-The suite covers the public gallery, search/filtering, photo pages, downloads, favorites, collections, admin authentication/editing, and the import pipeline with faked HTTP responses and a fake storage disk.
+The suite covers the public gallery, search/filtering, photo pages, downloads, favorites, collections, admin authentication/editing, the import pipeline, passwordless email/phone sign-in, uploads and owner-only originals, exhibition invitations and contributions, auction bids/escrow/settlement/fee splits, local sandbox payment top-ups with idempotent crediting, auction notifications, and admin payout handling.
 
 ## Sources and licensing
 
@@ -234,8 +376,15 @@ Photographs and artworks remain the property of their creators. The gallery disp
 
 ## Project layout
 
-- `src/http/handlers/` — public gallery, favorites, collections, admin studio
-- `src/models/` — `Photo`, `Tag`, `Favorite`, `Collection`, `ImportRun`, `User`
+- `src/http/handlers/` — gallery, auth, studio, exhibitions, auctions, admin
+- `src/models/` — photos, users, collections, exhibitions, auctions, bids, ownership, wallets
+- `src/actions/auctions.rs` — bid locking, anti-sniping, settlement, fee splits
+- `src/actions/wallets.rs` — escrow holds, releases, captures, credits, payouts
+- `src/actions/ownership.rs` — ownership transfers and provenance events
+- `src/services/otp.rs` — passwordless code delivery and verification
+- `src/services/payments/` — bKash, SSLCommerz, and Stripe checkout + callbacks
+- `src/notifications.rs` — outbid, winner, and seller email/SMS notifications
+- `src/jobs/settle_auctions.rs` — scheduled auction settlement
 - `src/jobs/import_photos.rs` — background import runner
 - `src/services/gallery.rs` — source fetchers for Picsum, Openverse, Wikimedia, Cleveland, The Met, and NASA
 - `src/services/images.rs` — checksum, resize, LQIP, dominant color

@@ -64,7 +64,7 @@ async fn next_query(source: PhotoSource, settings: &GalleryAutomation) -> larave
         return Ok(Some(query));
     }
 
-    let queries = settings.queries();
+    let queries = settings.queries_for(source);
 
     if queries.is_empty() {
         return Ok(source.default_query().map(str::to_owned));

@@ -123,4 +123,3 @@ jobs:
                       --notes "Container image for commit $GITHUB_SHA" \
                       --prerelease
                   fi
-

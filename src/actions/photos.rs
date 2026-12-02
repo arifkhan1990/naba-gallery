@@ -12,7 +12,11 @@ pub enum ImportOutcome {
     Skipped,
 }
 
-pub async fn import_remote(photo: RemotePhoto, import_run_id: Option<i64>) -> laravel::Result<ImportOutcome> {
+pub async fn import_remote(
+    photo: RemotePhoto,
+    import_run_id: Option<i64>,
+    subject: Option<&str>,
+) -> laravel::Result<ImportOutcome> {
     let duplicate = Photo::query()
         .filter(Photo::source.eq(photo.source) & Photo::source_id.eq(&photo.source_id))
         .exists()
@@ -93,7 +97,13 @@ pub async fn import_remote(photo: RemotePhoto, import_run_id: Option<i64>) -> la
     })
     .await?;
 
-    let tag_ids = resolve_tags(&photo.tags).await?;
+    let mut tag_names = photo.tags.clone();
+
+    if let Some(subject) = subject.map(str::trim).filter(|subject| !subject.is_empty()) {
+        tag_names.push(subject.to_owned());
+    }
+
+    let tag_ids = resolve_tags(&tag_names).await?;
 
     if !tag_ids.is_empty() {
         stored.tags().attach(&tag_ids).await?;
@@ -114,6 +124,11 @@ pub async fn delete_photo(photo: Photo) -> laravel::Result<()> {
     let disk = gallery_storage::disk()?;
 
     disk.delete_directory(&photo.storage_path).await?;
+
+    if let Ok(originals) = gallery_storage::originals_disk() {
+        let _ = originals.delete_directory(&photo.storage_path).await;
+    }
+
     photo.delete().await
 }
 
@@ -135,7 +150,7 @@ pub async fn increment_downloads(photo: &Photo) -> laravel::Result<()> {
     Ok(())
 }
 
-async fn resolve_tags(names: &[String]) -> laravel::Result<Vec<i64>> {
+pub(crate) async fn resolve_tags(names: &[String]) -> laravel::Result<Vec<i64>> {
     let mut ids = Vec::new();
 
     for name in names {
@@ -161,7 +176,7 @@ async fn resolve_tags(names: &[String]) -> laravel::Result<Vec<i64>> {
     Ok(ids)
 }
 
-async fn unique_slug(title: &str, source_id: &str) -> laravel::Result<String> {
+pub(crate) async fn unique_slug(title: &str, source_id: &str) -> laravel::Result<String> {
     let title = title.slug();
     let title = if title.is_empty() { "photo".to_owned() } else { title };
     let suffix = source_id.slug();

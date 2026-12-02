@@ -1,20 +1,27 @@
 use std::collections::HashMap;
 
+use laravel::auth::Auth;
 use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
-use crate::models::{Favorite, Photo};
+use crate::models::{Favorite, Photo, User};
 use crate::support::visitor_id;
 
-pub async fn index(session: Session) -> laravel::Result<Page> {
-    let visitor = visitor_id(&session);
-    let favorites = Favorite::query()
-        .filter(Favorite::visitor_id.eq(&visitor))
-        .latest(Favorite::created_at)
-        .limit(200)
-        .get()
-        .await?;
+pub async fn index(auth: Auth<User>, session: Session) -> laravel::Result<Page> {
+    let user = auth.user().await?;
+    let mut query = Favorite::query();
+
+    if let Some(user) = &user {
+        query = query.filter(Favorite::user_id.eq(user.id));
+    } else {
+        let visitor = visitor_id(&session);
+        query = query
+            .filter(Favorite::visitor_id.eq(&visitor))
+            .filter(Favorite::user_id.is_null());
+    }
+
+    let favorites = query.latest(Favorite::created_at).limit(200).get().await?;
     let ids = favorites.iter().map(|favorite| favorite.photo_id).collect::<Vec<_>>();
     let mut photos = Photo::query()
         .filter(Photo::id.is_in(&ids))

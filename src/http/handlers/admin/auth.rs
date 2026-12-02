@@ -21,7 +21,6 @@ pub struct LoginForm {
     pub remember: bool,
 }
 
-#[laravel::auth::page(login)]
 pub async fn show_login() -> Page {
     head::merge(Head::new().title("Admin sign in").robots(Robots::None));
 

@@ -6,7 +6,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::actions;
-use crate::models::{Photo, PhotoSource};
+use crate::models::{Auction, AuctionStatus, OwnershipTransfer, OwnershipTransferKind, Photo, PhotoSource};
 
 #[laravel::query]
 #[derive(Clone, Default, Serialize)]
@@ -87,6 +87,33 @@ pub async fn update(mut photo: Photo, Valid(input): Valid<EditPhoto>) -> laravel
 }
 
 pub async fn destroy(photo: Photo) -> laravel::Result<Redirect> {
+    let listed = Auction::query()
+        .filter(Auction::photo_id.eq(photo.id))
+        .filter(Auction::status.is_in([AuctionStatus::Scheduled, AuctionStatus::Live]))
+        .exists()
+        .await?;
+
+    if listed {
+        return Err(laravel::validation::InvalidInput::new()
+            .with("photo", "Cancel the open auction before deleting this photograph.")
+            .into());
+    }
+
+    let sold = OwnershipTransfer::query()
+        .filter(OwnershipTransfer::photo_id.eq(photo.id))
+        .filter(OwnershipTransfer::kind.is_in([OwnershipTransferKind::AuctionSale, OwnershipTransferKind::DirectSale]))
+        .exists()
+        .await?;
+
+    if sold {
+        return Err(laravel::validation::InvalidInput::new()
+            .with(
+                "photo",
+                "This photograph has ownership history and must stay in the archive.",
+            )
+            .into());
+    }
+
     actions::photos::delete_photo(photo).await?;
     inertia::flash("toast", "Photo deleted.")?;
 
