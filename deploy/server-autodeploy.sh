@@ -6,6 +6,9 @@ ENV_FILE="${ENV_FILE:-/home/naba/naba-gallery.env}"
 IMAGE="${GALLERY_IMAGE:-ghcr.io/arifkhan1990/naba-gallery:latest}"
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8000/up}"
 
+GALLERY_IMAGE="$IMAGE"
+export ENV_FILE GALLERY_IMAGE
+
 cd "$APP_DIR"
 
 git fetch --prune origin

@@ -6,6 +6,8 @@ cd "$(dirname "$0")/.."
 ENV_FILE="${ENV_FILE:-.env.production}"
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8000/up}"
 
+export ENV_FILE
+
 if [[ ! -f "$ENV_FILE" ]]; then
     echo "Missing production environment file: $ENV_FILE" >&2
     exit 1
