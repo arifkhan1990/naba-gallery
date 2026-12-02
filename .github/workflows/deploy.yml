@@ -63,8 +63,12 @@ jobs:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                   SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
               run: |
-                  gh release delete image-latest --yes --cleanup-tag 2>/dev/null || true
-                  gh release create image-latest naba-gallery-image.tar.gz \
-                    --title "Latest gallery image" \
-                    --notes "Container image for commit $SHA" \
-                    --prerelease
+                  if gh release view image-latest >/dev/null 2>&1; then
+                    gh release upload image-latest naba-gallery-image.tar.gz --clobber
+                    gh release edit image-latest --notes "Container image for commit $SHA" --prerelease
+                  else
+                    gh release create image-latest naba-gallery-image.tar.gz \
+                      --title "Latest gallery image" \
+                      --notes "Container image for commit $SHA" \
+                      --prerelease
+                  fi
