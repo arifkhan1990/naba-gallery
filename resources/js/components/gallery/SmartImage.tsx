@@ -30,10 +30,12 @@ export default function SmartImage({
     fade = true,
 }: Props) {
     const [loaded, setLoaded] = useState(false);
+    const [webpFailed, setWebpFailed] = useState(false);
     const image = useRef<HTMLImageElement>(null);
 
     useEffect(() => {
         setLoaded(false);
+        setWebpFailed(false);
 
         if (image.current?.complete && image.current.naturalWidth > 0) {
             setLoaded(true);
@@ -52,7 +54,7 @@ export default function SmartImage({
                 />
             )}
             <picture className="relative block h-full w-full">
-                {srcSet && <source type="image/webp" srcSet={srcSet} sizes={sizes} />}
+                {srcSet && !webpFailed && <source type="image/webp" srcSet={srcSet} sizes={sizes} />}
                 <img
                     ref={image}
                     src={src}
@@ -64,6 +66,13 @@ export default function SmartImage({
                     fetchPriority={priority ? 'high' : 'auto'}
                     decoding="async"
                     onLoad={() => setLoaded(true)}
+                    onError={() => {
+                        // A missing WebP variant makes the browser drop the whole picture element,
+                        // so fall back to the JPEG <img> instead of showing a broken image.
+                        if (srcSet && !webpFailed) {
+                            setWebpFailed(true);
+                        }
+                    }}
                     className={cn(
                         'h-full w-full object-cover',
                         priority || !fade || loaded ? 'scale-100 opacity-100' : 'scale-105 opacity-0',

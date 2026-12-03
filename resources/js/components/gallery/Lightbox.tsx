@@ -42,12 +42,14 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onRemove 
     const photo = photos[index];
     const [copied, setCopied] = useState(false);
     const [loaded, setLoaded] = useState(false);
+    const [webpFailed, setWebpFailed] = useState(false);
     const closeButton = useRef<HTMLButtonElement>(null);
     const favorited = props.favorite_ids?.includes(photo.id) ?? false;
 
     useEffect(() => {
         setLoaded(false);
         setCopied(false);
+        setWebpFailed(false);
     }, [photo.id]);
 
     useEffect(() => {
@@ -150,11 +152,13 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onRemove 
                     )}
 
                     <picture className="contents">
-                        <source
-                            type="image/webp"
-                            srcSet={photoWebpSrcSet(photo, 'large')}
-                            sizes="(min-width: 1024px) calc(100vw - 320px), 100vw"
-                        />
+                        {!webpFailed && (
+                            <source
+                                type="image/webp"
+                                srcSet={photoWebpSrcSet(photo, 'large')}
+                                sizes="(min-width: 1024px) calc(100vw - 320px), 100vw"
+                            />
+                        )}
                         <img
                             src={photoAsset(photo, 'large')}
                             alt={photo.title}
@@ -164,6 +168,11 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onRemove 
                             fetchPriority="high"
                             decoding="async"
                             onLoad={() => setLoaded(true)}
+                            onError={() => {
+                                if (!webpFailed) {
+                                    setWebpFailed(true);
+                                }
+                            }}
                             className={cn(
                                 'relative max-h-full max-w-full select-none rounded-lg object-contain shadow-2xl transition duration-500',
                                 loaded ? 'opacity-100' : 'opacity-0',

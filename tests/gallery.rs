@@ -233,6 +233,11 @@ async fn public_image_variants_are_cached_without_a_session(app: Application) ->
         .assert_header("cache-control", "public, max-age=31536000, immutable")
         .assert_header_missing("set-cookie");
 
+    app.get(format!("/images/{}/medium-720.webp", photo.storage_path))
+        .await
+        .assert_status(404)
+        .assert_header("cache-control", "no-store");
+
     app.get(format!("/images/{}/original.jpg", photo.storage_path))
         .await
         .assert_status(404);
