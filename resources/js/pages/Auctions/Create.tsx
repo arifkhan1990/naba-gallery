@@ -3,6 +3,8 @@ import { Link, useForm } from '@inertiajs/react';
 import { ArrowLeft, Gavel, Loader2, ShieldCheck } from 'lucide-react';
 
 import Layout from '../../components/Layout';
+import DateTimePicker from '../../components/ui/DateTimePicker';
+import Select from '../../components/ui/Select';
 import type { Exhibition, MoneySettings, Photo } from '../../types';
 import { cn, formatMoneyBoth, localInputToIso, photoAsset } from '../../lib/utils';
 
@@ -133,18 +135,20 @@ export default function AuctionCreate({ photos, exhibitions, draft, money }: Pro
                         )}
 
                         <Field label="Exhibition room (optional)" error={form.errors.exhibition_id}>
-                            <select
+                            <Select
                                 value={form.data.exhibition_id}
-                                onChange={(event) => form.setData('exhibition_id', event.target.value)}
-                                className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm outline-none focus:border-accent"
-                            >
-                                <option value="">Standalone auction</option>
-                                {exhibitions.map((exhibition) => (
-                                    <option key={exhibition.id} value={exhibition.id}>
-                                        {exhibition.title}
-                                    </option>
-                                ))}
-                            </select>
+                                onChange={(value) => form.setData('exhibition_id', value)}
+                                options={[
+                                    { value: '', label: 'Standalone auction' },
+                                    ...exhibitions.map((exhibition) => ({
+                                        value: String(exhibition.id),
+                                        label: exhibition.title,
+                                    })),
+                                ]}
+                                placeholder="Standalone auction"
+                                ariaLabel="Exhibition room"
+                                className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm outline-none focus-visible:border-accent"
+                            />
                         </Field>
 
                         <div className="grid grid-cols-2 gap-3">
@@ -191,11 +195,12 @@ export default function AuctionCreate({ photos, exhibitions, draft, money }: Pro
                                 />
                             </Field>
                             <Field label="Start (optional)" error={form.errors.starts_at}>
-                                <input
-                                    type="datetime-local"
+                                <DateTimePicker
                                     value={form.data.starts_at}
-                                    onChange={(event) => form.setData('starts_at', event.target.value)}
-                                    className="h-10 w-full rounded-xl border border-line bg-surface px-2 text-xs outline-none focus:border-accent"
+                                    onChange={(value) => form.setData('starts_at', value)}
+                                    placeholder="Starts immediately"
+                                    ariaLabel="Auction start"
+                                    className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm outline-none focus-visible:border-accent"
                                 />
                             </Field>
                         </div>

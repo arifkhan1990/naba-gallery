@@ -4,6 +4,7 @@ import { ExternalLink, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 
 import AdminLayout from '../../../components/admin/AdminLayout';
 import Pagination from '../../../components/Pagination';
+import Select from '../../../components/ui/Select';
 import type { Filters, Paginator, Photo } from '../../../types';
 import { formatCount, photoAsset, photoSources, sourceLabel } from '../../../lib/utils';
 
@@ -58,18 +59,18 @@ export default function AdminPhotosIndex({ photos, filters }: Props) {
                         className="h-10 w-full rounded-xl border border-white/10 bg-white/5 pl-10 pr-3 text-sm outline-none placeholder:text-white/25 focus:border-white/25"
                     />
                 </div>
-                <select
+                <Select
                     value={source}
-                    onChange={(event) => setSource(event.target.value)}
-                    className="h-10 rounded-xl border border-white/10 bg-white/5 px-3 text-sm outline-none focus:border-white/25"
-                >
-                    <option value="">All sources</option>
-                    {photoSources.map((source) => (
-                        <option key={source.value} value={source.value}>
-                            {source.label}
-                        </option>
-                    ))}
-                </select>
+                    onChange={setSource}
+                    options={[
+                        { value: '', label: 'All sources' },
+                        ...photoSources.map((entry) => ({ value: entry.value, label: entry.label })),
+                    ]}
+                    tone="dark"
+                    placeholder="All sources"
+                    ariaLabel="Filter by source"
+                    className="h-10 rounded-xl border border-white/10 bg-white/5 px-3 text-sm outline-none focus-visible:border-white/25"
+                />
                 <button
                     type="submit"
                     className="h-10 rounded-xl bg-white px-5 text-sm font-semibold text-black transition hover:bg-white/90"

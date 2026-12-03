@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import {
     ArrowDownUp,
-    ChevronDown,
     RectangleHorizontal,
     RectangleVertical,
     Search,
@@ -13,6 +12,7 @@ import {
 
 import type { Filters, TagChip } from '../../types';
 import { activeFilterCount, cn, colorSwatches, filterQuery, orientationLabel, photoSources } from '../../lib/utils';
+import Select from '../ui/Select';
 
 interface Props {
     filters: Filters;
@@ -111,18 +111,18 @@ export default function FilterBar({ filters, tags }: Props) {
                         )}
                     </div>
 
-                    <div className="relative hidden sm:block">
-                        <ArrowDownUp className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted" />
-                        <select
+                    <div className="hidden sm:block">
+                        <Select
                             value={filters.sort ?? 'latest'}
-                            onChange={(event) => navigate({ sort: event.target.value })}
-                            className="h-10 appearance-none rounded-full border border-line bg-surface pl-9 pr-9 text-sm outline-none transition focus:border-ink/25"
-                            aria-label="Sort photographs"
-                        >
-                            <option value="latest">Latest</option>
-                            <option value="popular">Most saved</option>
-                        </select>
-                        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-3.5 -translate-y-1/2 text-muted" />
+                            onChange={(value) => navigate({ sort: value })}
+                            options={[
+                                { value: 'latest', label: 'Latest' },
+                                { value: 'popular', label: 'Most saved' },
+                            ]}
+                            leadingIcon={<ArrowDownUp className="size-3.5" />}
+                            ariaLabel="Sort photographs"
+                            className="h-10 min-w-[8.5rem] rounded-full border border-line bg-surface pl-3.5 text-sm outline-none transition focus-visible:border-ink/25"
+                        />
                     </div>
 
                     <button

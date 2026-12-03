@@ -4,6 +4,7 @@ import { ArrowRight, Loader2, Search, UploadCloud } from 'lucide-react';
 import AdminLayout from '../../../components/admin/AdminLayout';
 import StatusPill from '../../../components/admin/StatusPill';
 import Pagination from '../../../components/Pagination';
+import Select from '../../../components/ui/Select';
 import type { ImportRun, Paginator, PhotoSource } from '../../../types';
 import { formatCount, sourceLabel, timeAgo } from '../../../lib/utils';
 
@@ -62,18 +63,20 @@ export default function AdminImportsIndex({ imports, sources }: Props) {
                             <label className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/40">
                                 Source
                             </label>
-                            <select
+                            <Select
                                 value={form.data.source}
-                                onChange={(event) => form.setData('source', event.target.value as PhotoSource)}
-                                className="mt-1.5 h-10 w-full rounded-xl border border-white/10 bg-black/20 px-3 text-sm outline-none focus:border-white/25"
-                            >
-                                {sources.map((source) => (
-                                    <option key={source.value} value={source.value} disabled={!source.configured}>
-                                        {source.label}
-                                        {source.configured ? '' : ' (API key required)'}
-                                    </option>
-                                ))}
-                            </select>
+                                onChange={(value) => form.setData('source', value as PhotoSource)}
+                                options={sources.map((source) => ({
+                                    value: source.value,
+                                    label: source.configured ? source.label : `${source.label} (API key required)`,
+                                    disabled: !source.configured,
+                                }))}
+                                searchable
+                                tone="dark"
+                                placeholder="Choose a source"
+                                ariaLabel="Import source"
+                                className="mt-1.5 h-10 w-full rounded-xl border border-white/10 bg-black/20 px-3 text-sm outline-none focus-visible:border-white/25"
+                            />
                         </div>
 
                         <div>

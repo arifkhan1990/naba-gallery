@@ -19,6 +19,8 @@ import {
 import Layout from '../../components/Layout';
 import AuctionPanel from '../../components/auctions/AuctionPanel';
 import PhaseBadge from '../../components/exhibitions/PhaseBadge';
+import DateTimePicker from '../../components/ui/DateTimePicker';
+import Select from '../../components/ui/Select';
 import type {
     Exhibition,
     ExhibitionItemView,
@@ -307,28 +309,30 @@ export default function ExhibitionShow({
                                 className="resize-y rounded-xl border border-line bg-canvas px-3 py-2.5 text-sm outline-none focus:border-accent sm:col-span-2"
                                 placeholder="Description"
                             />
-                            <select
+                            <Select
                                 value={edit.data.visibility}
-                                onChange={(event) =>
-                                    edit.setData('visibility', event.target.value as 'public' | 'private')
-                                }
-                                className="h-10 rounded-xl border border-line bg-canvas px-3 text-sm outline-none focus:border-accent"
-                            >
-                                <option value="public">Public</option>
-                                <option value="private">Private</option>
-                            </select>
+                                onChange={(value) => edit.setData('visibility', value as 'public' | 'private')}
+                                options={[
+                                    { value: 'public', label: 'Public' },
+                                    { value: 'private', label: 'Private' },
+                                ]}
+                                ariaLabel="Visibility"
+                                className="h-10 rounded-xl border border-line bg-canvas px-3 text-sm outline-none focus-visible:border-accent"
+                            />
                             <div className="grid grid-cols-2 gap-2">
-                                <input
-                                    type="datetime-local"
+                                <DateTimePicker
                                     value={edit.data.starts_at}
-                                    onChange={(event) => edit.setData('starts_at', event.target.value)}
-                                    className="h-10 rounded-xl border border-line bg-canvas px-2 text-xs outline-none focus:border-accent"
+                                    onChange={(value) => edit.setData('starts_at', value)}
+                                    placeholder="Opens"
+                                    ariaLabel="Opens"
+                                    className="h-10 rounded-xl border border-line bg-canvas px-2 text-xs outline-none focus-visible:border-accent"
                                 />
-                                <input
-                                    type="datetime-local"
+                                <DateTimePicker
                                     value={edit.data.ends_at}
-                                    onChange={(event) => edit.setData('ends_at', event.target.value)}
-                                    className="h-10 rounded-xl border border-line bg-canvas px-2 text-xs outline-none focus:border-accent"
+                                    onChange={(value) => edit.setData('ends_at', value)}
+                                    placeholder="Closes"
+                                    ariaLabel="Closes"
+                                    className="h-10 rounded-xl border border-line bg-canvas px-2 text-xs outline-none focus-visible:border-accent"
                                 />
                             </div>
                         </div>
@@ -364,13 +368,12 @@ export default function ExhibitionShow({
                                 {my_collections.length > 0 && (
                                     <div className="mb-3 flex flex-wrap items-center gap-2">
                                         <span className="text-[11px] font-semibold text-muted">From collection</span>
-                                        <select
+                                        <Select
                                             value={collectionFilter}
-                                            onChange={(event) => {
-                                                const next = event.target.value;
-                                                setCollectionFilter(next);
+                                            onChange={(value) => {
+                                                setCollectionFilter(value);
                                                 const collection = my_collections.find(
-                                                    (entry) => String(entry.id) === next,
+                                                    (entry) => String(entry.id) === value,
                                                 );
                                                 const first = collection
                                                     ? my_photos.find((photo) => collection.photo_ids.includes(photo.id))
@@ -378,15 +381,17 @@ export default function ExhibitionShow({
 
                                                 add.setData('photo_id', first ? String(first.id) : '');
                                             }}
-                                            className="h-8 rounded-full border border-line bg-canvas px-3 text-xs outline-none focus:border-accent"
-                                        >
-                                            <option value="">All owned photographs</option>
-                                            {my_collections.map((collection) => (
-                                                <option key={collection.id} value={collection.id}>
-                                                    {collection.name}
-                                                </option>
-                                            ))}
-                                        </select>
+                                            options={[
+                                                { value: '', label: 'All owned photographs' },
+                                                ...my_collections.map((collection) => ({
+                                                    value: String(collection.id),
+                                                    label: collection.name,
+                                                })),
+                                            ]}
+                                            placeholder="All owned photographs"
+                                            ariaLabel="Filter by collection"
+                                            className="h-8 max-w-[18rem] rounded-full border border-line bg-canvas px-3 text-xs outline-none focus-visible:border-accent"
+                                        />
                                     </div>
                                 )}
                                 {availablePhotos.length === 0 ? (
@@ -396,17 +401,17 @@ export default function ExhibitionShow({
                                     </p>
                                 ) : (
                                     <div className="grid gap-3 sm:grid-cols-[1fr_1.4fr_auto]">
-                                        <select
+                                        <Select
                                             value={add.data.photo_id}
-                                            onChange={(event) => add.setData('photo_id', event.target.value)}
-                                            className="h-10 rounded-xl border border-line bg-canvas px-3 text-sm outline-none focus:border-accent"
-                                        >
-                                            {availablePhotos.map((photo) => (
-                                                <option key={photo.id} value={photo.id}>
-                                                    {photo.title}
-                                                </option>
-                                            ))}
-                                        </select>
+                                            onChange={(value) => add.setData('photo_id', value)}
+                                            options={availablePhotos.map((photo) => ({
+                                                value: String(photo.id),
+                                                label: photo.title,
+                                            }))}
+                                            placeholder="Choose a photograph"
+                                            ariaLabel="Photograph"
+                                            className="h-10 rounded-xl border border-line bg-canvas px-3 text-sm outline-none focus-visible:border-accent"
+                                        />
                                         <input
                                             value={add.data.note}
                                             onChange={(event) => add.setData('note', event.target.value)}

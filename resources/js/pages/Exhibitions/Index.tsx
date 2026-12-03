@@ -4,6 +4,8 @@ import { ArrowRight, Gavel, Globe2, Lock, Loader2, Plus, Presentation, Radio, Us
 
 import Layout from '../../components/Layout';
 import PhaseBadge from '../../components/exhibitions/PhaseBadge';
+import DateTimePicker from '../../components/ui/DateTimePicker';
+import Select from '../../components/ui/Select';
 import type { ExhibitionCard, ExhibitionPhase } from '../../types';
 import { formatMoney, localInputToIso } from '../../lib/utils';
 
@@ -111,14 +113,16 @@ export default function ExhibitionsIndex({ exhibitions, viewer }: Props) {
                                 />
                             </Field>
                             <Field label="Visibility" error={form.errors.visibility}>
-                                <select
+                                <Select
                                     value={form.data.visibility}
-                                    onChange={(event) => form.setData('visibility', event.target.value)}
-                                    className="h-10 w-full rounded-xl border border-line bg-canvas px-3.5 text-sm outline-none transition focus:border-accent"
-                                >
-                                    <option value="public">Public after publishing</option>
-                                    <option value="private">Private (members only)</option>
-                                </select>
+                                    onChange={(value) => form.setData('visibility', value)}
+                                    options={[
+                                        { value: 'public', label: 'Public after publishing' },
+                                        { value: 'private', label: 'Private (members only)' },
+                                    ]}
+                                    ariaLabel="Visibility"
+                                    className="h-10 w-full rounded-xl border border-line bg-canvas px-3.5 text-sm outline-none transition focus-visible:border-accent"
+                                />
                             </Field>
                             <Field label="Description" error={form.errors.description}>
                                 <textarea
@@ -132,19 +136,21 @@ export default function ExhibitionsIndex({ exhibitions, viewer }: Props) {
                             </Field>
                             <div className="grid gap-3">
                                 <Field label="Opens" error={form.errors.starts_at}>
-                                    <input
-                                        type="datetime-local"
+                                    <DateTimePicker
                                         value={form.data.starts_at}
-                                        onChange={(event) => form.setData('starts_at', event.target.value)}
-                                        className="h-10 w-full rounded-xl border border-line bg-canvas px-3.5 text-sm outline-none transition focus:border-accent"
+                                        onChange={(value) => form.setData('starts_at', value)}
+                                        placeholder="Pick a start time"
+                                        ariaLabel="Opens"
+                                        className="h-10 w-full rounded-xl border border-line bg-canvas px-3.5 text-sm outline-none transition focus-visible:border-accent"
                                     />
                                 </Field>
                                 <Field label="Closes" error={form.errors.ends_at}>
-                                    <input
-                                        type="datetime-local"
+                                    <DateTimePicker
                                         value={form.data.ends_at}
-                                        onChange={(event) => form.setData('ends_at', event.target.value)}
-                                        className="h-10 w-full rounded-xl border border-line bg-canvas px-3.5 text-sm outline-none transition focus:border-accent"
+                                        onChange={(value) => form.setData('ends_at', value)}
+                                        placeholder="Pick an end time"
+                                        ariaLabel="Closes"
+                                        className="h-10 w-full rounded-xl border border-line bg-canvas px-3.5 text-sm outline-none transition focus-visible:border-accent"
                                     />
                                 </Field>
                             </div>

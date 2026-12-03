@@ -12,6 +12,7 @@ import {
 
 import Layout from '../../components/Layout';
 import Pagination from '../../components/Pagination';
+import Select from '../../components/ui/Select';
 import type {
     MoneySettings,
     Paginator,
@@ -163,19 +164,18 @@ export default function StudioWallet({
                     </p>
                     <form onSubmit={submitGateway} className="mt-4 grid gap-3 sm:grid-cols-[1.2fr_1fr_auto]">
                         <Field label="Provider" error={gateway.errors.provider}>
-                            <select
+                            <Select
                                 value={gateway.data.provider}
-                                onChange={(event) =>
-                                    gateway.setData('provider', event.target.value as typeof gateway.data.provider)
-                                }
-                                className="h-10 w-full rounded-xl border border-line bg-canvas px-3 text-sm outline-none focus:border-accent"
-                            >
-                                {payment_providers.map((provider) => (
-                                    <option key={provider.value} value={provider.value}>
-                                        {provider.label}
-                                    </option>
-                                ))}
-                            </select>
+                                onChange={(value) => gateway.setData('provider', value as typeof gateway.data.provider)}
+                                options={payment_providers.map((provider) => ({
+                                    value: provider.value,
+                                    label: provider.label,
+                                }))}
+                                disabled={payment_providers.length === 0}
+                                placeholder="Choose a provider"
+                                ariaLabel="Payment provider"
+                                className="h-10 w-full rounded-xl border border-line bg-canvas px-3 text-sm outline-none focus-visible:border-accent"
+                            />
                         </Field>
                         <Field label="Amount (BDT)" error={gateway.errors.amount}>
                             <input
@@ -226,15 +226,17 @@ export default function StudioWallet({
                                 />
                             </Field>
                             <Field label="Method" error={payout.errors.method}>
-                                <select
+                                <Select
                                     value={payout.data.method}
-                                    onChange={(event) => payout.setData('method', event.target.value)}
-                                    className="h-10 w-full rounded-xl border border-line bg-canvas px-3 text-sm outline-none focus:border-accent"
-                                >
-                                    <option value="bkash">bKash</option>
-                                    <option value="nagad">Nagad</option>
-                                    <option value="bank">Bank transfer</option>
-                                </select>
+                                    onChange={(value) => payout.setData('method', value)}
+                                    options={[
+                                        { value: 'bkash', label: 'bKash' },
+                                        { value: 'nagad', label: 'Nagad' },
+                                        { value: 'bank', label: 'Bank transfer' },
+                                    ]}
+                                    ariaLabel="Payout method"
+                                    className="h-10 w-full rounded-xl border border-line bg-canvas px-3 text-sm outline-none focus-visible:border-accent"
+                                />
                             </Field>
                             <Field label="Destination" error={payout.errors.destination}>
                                 <input
