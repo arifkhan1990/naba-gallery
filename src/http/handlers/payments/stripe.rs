@@ -51,7 +51,22 @@ pub async fn return_page(Query(query): Query<StripeReturn>) -> laravel::Result<R
         return Ok(Redirect::to("/studio/wallet"));
     }
 
-    let session = stripe::retrieve(settings, &session_id).await?;
+    let session = match stripe::retrieve(settings, &session_id).await {
+        Ok(session) => session,
+        Err(error) => {
+            tracing::warn!(
+                session_id = %session_id,
+                %error,
+                "Stripe session lookup failed; the payment intent stays open for a retry"
+            );
+            inertia::flash(
+                "toast",
+                "We could not confirm this Stripe payment yet. Refresh in a moment.",
+            )?;
+
+            return Ok(Redirect::to("/studio/wallet"));
+        }
+    };
 
     if stripe::paid(&session, intent.provider_amount_cents, &intent.provider_currency) {
         payments::mark_paid(&mut intent, session_id, stripe::payload(&session)).await?;

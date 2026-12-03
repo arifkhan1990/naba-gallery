@@ -65,6 +65,9 @@ pub async fn execute(settings: &Payments, payment_id: &str) -> laravel::Result<V
 pub fn paid(response: &Value, expected_cents: i64) -> bool {
     response["transactionStatus"].as_str() == Some("Completed")
         && response["statusCode"].as_str() == Some("0000")
+        && response["currency"]
+            .as_str()
+            .is_some_and(|currency| currency.eq_ignore_ascii_case("BDT"))
         && response["amount"]
             .as_str()
             .is_some_and(|amount| same_amount(expected_cents, amount))

@@ -40,26 +40,41 @@ pub async fn callback(Query(callback): Query<BkashCallback>) -> laravel::Result<
     let config = laravel::config();
     let settings = config.section::<Payments>();
     let mut intent = intent;
+    let status = callback
+        .status
+        .as_deref()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase();
 
-    match callback.status.as_deref().unwrap_or("failure") {
-        "success" => {
-            let response = bkash::execute(settings, &payment_id).await?;
+    if status == "cancel" {
+        payments::mark_cancelled(&mut intent, serde_json::json!({ "status": "cancelled" })).await?;
+        inertia::flash("toast", "bKash checkout was cancelled.")?;
 
-            if bkash::paid(&response, intent.amount_cents) {
-                payments::mark_paid(&mut intent, payment_id, bkash::payload(&response)).await?;
-                inertia::flash("toast", "bKash payment received. Funds added to your wallet.")?;
-            } else {
-                payments::mark_failed(&mut intent, bkash::payload(&response)).await?;
-                inertia::flash("toast", "bKash did not confirm the payment. No funds were added.")?;
-            }
+        return Ok(Redirect::to("/studio/wallet"));
+    }
+
+    // bKash's redirect status is a hint; the execute response is the only authority on whether
+    // money moved, so confirm every non-cancelled callback against it.
+    match bkash::execute(settings, &payment_id).await {
+        Ok(response) if bkash::paid(&response, intent.amount_cents) => {
+            payments::mark_paid(&mut intent, payment_id, bkash::payload(&response)).await?;
+            inertia::flash("toast", "bKash payment received. Funds added to your wallet.")?;
         }
-        "cancel" => {
-            payments::mark_cancelled(&mut intent, serde_json::json!({ "status": "cancelled" })).await?;
-            inertia::flash("toast", "bKash checkout was cancelled.")?;
+        Ok(response) => {
+            payments::mark_failed(&mut intent, bkash::payload(&response)).await?;
+            inertia::flash("toast", "bKash did not confirm the payment. No funds were added.")?;
         }
-        _ => {
-            payments::mark_failed(&mut intent, serde_json::json!({ "status": "failed" })).await?;
-            inertia::flash("toast", "bKash checkout failed. No funds were added.")?;
+        Err(error) => {
+            tracing::warn!(
+                payment_id = %payment_id,
+                %error,
+                "bKash execute failed; the payment intent stays open for a retry"
+            );
+            inertia::flash(
+                "toast",
+                "We could not confirm this bKash payment yet. Refresh in a moment.",
+            )?;
         }
     }
 

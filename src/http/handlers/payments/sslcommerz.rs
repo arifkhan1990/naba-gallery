@@ -101,7 +101,22 @@ async fn complete(callback: SslcommerzCallback) -> laravel::Result<Redirect> {
         return Ok(Redirect::to("/studio/wallet"));
     };
 
-    let validation = sslcommerz::validate(settings, val_id).await?;
+    let validation = match sslcommerz::validate(settings, val_id).await {
+        Ok(validation) => validation,
+        Err(error) => {
+            tracing::warn!(
+                val_id = %val_id,
+                %error,
+                "SSLCommerz validation failed; the payment intent stays open for a retry"
+            );
+            inertia::flash(
+                "toast",
+                "We could not confirm this SSLCommerz payment yet. Refresh in a moment.",
+            )?;
+
+            return Ok(Redirect::to("/studio/wallet"));
+        }
+    };
 
     if sslcommerz::paid(&validation, intent.amount_cents) {
         payments::mark_paid(

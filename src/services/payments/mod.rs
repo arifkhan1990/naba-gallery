@@ -160,31 +160,39 @@ pub async fn mark_paid(
 }
 
 pub async fn mark_failed(intent: &mut PaymentIntent, payload: serde_json::Value) -> laravel::Result<()> {
-    if !intent.status.is_open() {
-        return Ok(());
-    }
-
-    update!(intent {
-        status: PaymentStatus::Failed,
-        payload: Some(payload),
-    })
-    .await?;
-
-    Ok(())
+    conclude(intent.id, PaymentStatus::Failed, payload).await
 }
 
 pub async fn mark_cancelled(intent: &mut PaymentIntent, payload: serde_json::Value) -> laravel::Result<()> {
-    if !intent.status.is_open() {
-        return Ok(());
-    }
+    conclude(intent.id, PaymentStatus::Cancelled, payload).await
+}
 
-    update!(intent {
-        status: PaymentStatus::Cancelled,
-        payload: Some(payload),
+/// Close an open intent from a stale copy without overwriting a payment that already succeeded.
+/// Callbacks can arrive out of order, so the status must be re-read under a row lock.
+async fn conclude(intent_id: i64, status: PaymentStatus, payload: serde_json::Value) -> laravel::Result<()> {
+    laravel::db::transaction_with_attempts(3, async |_| {
+        let Some(mut locked) = PaymentIntent::query()
+            .filter(PaymentIntent::id.eq(intent_id))
+            .lock_for_update()
+            .first()
+            .await?
+        else {
+            return Ok(());
+        };
+
+        if !locked.status.is_open() {
+            return Ok(());
+        }
+
+        update!(locked {
+            status,
+            payload: Some(payload.clone()),
+        })
+        .await?;
+
+        Ok(())
     })
-    .await?;
-
-    Ok(())
+    .await
 }
 
 pub fn provider_amount(

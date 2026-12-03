@@ -5,7 +5,7 @@ use serde_json::json;
 use app::actions::wallets;
 use app::config::Payments;
 use app::models::{PaymentIntent, PaymentProvider, PaymentStatus, User, Wallet};
-use app::services::payments::{bkash, sslcommerz, stripe};
+use app::services::payments::{self, bkash, sslcommerz, stripe};
 
 async fn sandbox_intent(app: &Application, user: &User, amount: &str) -> laravel::Result<PaymentIntent> {
     wallets::ensure(user.id).await?;
@@ -270,10 +270,20 @@ async fn provider_amounts_and_currencies_are_verified(_app: Application) -> lara
     let bkash_response = json!({
         "transactionStatus": "Completed",
         "statusCode": "0000",
-        "amount": "500.00"
+        "amount": "500.00",
+        "currency": "BDT"
     });
     assert!(bkash::paid(&bkash_response, 50_000));
     assert!(!bkash::paid(&bkash_response, 40_000));
+    assert!(!bkash::paid(
+        &json!({
+            "transactionStatus": "Completed",
+            "statusCode": "0000",
+            "amount": "500.00",
+            "currency": "USD"
+        }),
+        50_000
+    ));
 
     let ssl_response = json!({
         "status": "VALID",
@@ -297,6 +307,31 @@ async fn provider_amounts_and_currencies_are_verified(_app: Application) -> lara
     });
     assert!(stripe::paid_event(&stripe_event, 1_000, "USD").is_some());
     assert!(stripe::paid_event(&stripe_event, 900, "USD").is_none());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_late_failure_does_not_overwrite_a_succeeded_payment(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let intent = sandbox_intent(&app, &user, "500").await?;
+
+    app.post(format!("/payments/sandbox/{}/approve", intent.reference))
+        .acting_as(&user)
+        .await
+        .assert_redirect_to("/studio/wallet");
+
+    let mut stale = PaymentIntent::find_or_fail(intent.id).await?;
+    payments::mark_failed(&mut stale, json!({ "status": "failed" })).await?;
+    payments::mark_cancelled(&mut stale, json!({ "status": "cancelled" })).await?;
+
+    let intent = PaymentIntent::find_or_fail(intent.id).await?;
+    assert_eq!(intent.status, PaymentStatus::Succeeded);
+
+    let wallet = Wallet::first_where(Wallet::user_id.eq(user.id))
+        .await?
+        .expect("the user has a wallet");
+    assert_eq!(wallet.balance_cents, 50_000);
 
     Ok(())
 }
