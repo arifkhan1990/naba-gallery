@@ -1,10 +1,11 @@
+use std::f64::consts::PI;
 use std::io::Cursor;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
-use image::{DynamicImage, ImageFormat, ImageReader};
+use image::{DynamicImage, GrayImage, ImageFormat, ImageReader};
 use sha2::{Digest, Sha256};
 use webp::Encoder;
 
@@ -22,6 +23,12 @@ const JPEG_THUMB_QUALITY: u8 = 84;
 const JPEG_MEDIUM_QUALITY: u8 = 82;
 const JPEG_LARGE_QUALITY: u8 = 80;
 
+const FINGERPRINT_SIDE: u32 = 32;
+const PERCEPTUAL_HASH_BITS: u32 = 16;
+const DIFFERENCE_HASH_BITS: u32 = 4;
+const SIGNATURE_DIFFERENCE_LIMIT: f32 = 8.0;
+const ASPECT_RATIO_TOLERANCE: f32 = 0.02;
+
 pub struct ProcessedFile {
     pub name: String,
     pub bytes: Vec<u8>,
@@ -35,13 +42,101 @@ pub struct ProcessedImage {
     pub color: ColorFamily,
     pub dominant_color: String,
     pub placeholder: String,
+    pub perceptual_hash: i64,
+    pub difference_hash: i64,
+    pub image_signature: Vec<u8>,
     pub files: Vec<ProcessedFile>,
+}
+
+impl ProcessedImage {
+    pub fn visual(&self) -> Visual<'_> {
+        Visual {
+            width: self.width,
+            height: self.height,
+            perceptual_hash: self.perceptual_hash,
+            difference_hash: self.difference_hash,
+            signature: &self.image_signature,
+        }
+    }
+}
+
+pub struct Fingerprint {
+    pub perceptual_hash: i64,
+    pub difference_hash: i64,
+    pub signature: Vec<u8>,
+}
+
+impl Fingerprint {
+    pub fn visual(&self, width: i32, height: i32) -> Visual<'_> {
+        Visual {
+            width,
+            height,
+            perceptual_hash: self.perceptual_hash,
+            difference_hash: self.difference_hash,
+            signature: &self.signature,
+        }
+    }
+}
+
+pub struct Visual<'a> {
+    pub width: i32,
+    pub height: i32,
+    pub perceptual_hash: i64,
+    pub difference_hash: i64,
+    pub signature: &'a [u8],
+}
+
+impl Visual<'_> {
+    /// Whether two images are the same picture re-encoded, rescaled, or served by
+    /// different sources. The signature comparison guards against similar-looking
+    /// low-frequency patterns that the hashes alone would conflate.
+    pub fn is_duplicate_of(&self, other: &Visual<'_>) -> bool {
+        if self.signature.len() != self.signature_size() || other.signature.len() != self.signature_size() {
+            return false;
+        }
+
+        if !same_aspect_ratio((self.width, self.height), (other.width, other.height)) {
+            return false;
+        }
+
+        if (self.perceptual_hash as u64 ^ other.perceptual_hash as u64).count_ones() > PERCEPTUAL_HASH_BITS {
+            return false;
+        }
+
+        if (self.difference_hash as u64 ^ other.difference_hash as u64).count_ones() > DIFFERENCE_HASH_BITS {
+            return false;
+        }
+
+        self.signature_difference(other) <= SIGNATURE_DIFFERENCE_LIMIT
+    }
+
+    fn signature_size(&self) -> usize {
+        (FINGERPRINT_SIDE * FINGERPRINT_SIDE) as usize
+    }
+
+    fn signature_difference(&self, other: &Visual<'_>) -> f32 {
+        let total = self
+            .signature
+            .iter()
+            .zip(other.signature)
+            .map(|(left, right)| left.abs_diff(*right) as u32)
+            .sum::<u32>();
+
+        total as f32 / self.signature_size() as f32
+    }
 }
 
 pub fn checksum(bytes: &[u8]) -> String {
     let digest = Sha256::digest(bytes);
 
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+pub fn fingerprint_from_bytes(bytes: &[u8]) -> laravel::Result<Fingerprint> {
+    let image = image::load_from_memory(bytes)
+        .map_err(|error| laravel::Error::msg(format!("the image could not be decoded: {error}")))?;
+
+    Ok(fingerprint(&image))
 }
 
 pub fn process(bytes: &[u8]) -> laravel::Result<ProcessedImage> {
@@ -78,6 +173,7 @@ pub fn process(bytes: &[u8]) -> laravel::Result<ProcessedImage> {
 
     let (dominant_color, color) = dominant_color(&image)?;
     let placeholder = placeholder(&image)?;
+    let fingerprint = fingerprint(&image);
 
     Ok(ProcessedImage {
         original_extension,
@@ -87,6 +183,9 @@ pub fn process(bytes: &[u8]) -> laravel::Result<ProcessedImage> {
         color,
         dominant_color,
         placeholder,
+        perceptual_hash: fingerprint.perceptual_hash,
+        difference_hash: fingerprint.difference_hash,
+        image_signature: fingerprint.signature,
         files,
     })
 }
@@ -225,6 +324,98 @@ fn placeholder(image: &DynamicImage) -> laravel::Result<String> {
     Ok(format!("data:image/jpeg;base64,{}", STANDARD.encode(bytes)))
 }
 
+fn fingerprint(image: &DynamicImage) -> Fingerprint {
+    let grayscale = image.to_luma8();
+
+    Fingerprint {
+        perceptual_hash: perceptual_hash(&grayscale) as i64,
+        difference_hash: difference_hash(&grayscale) as i64,
+        signature: signature(&grayscale),
+    }
+}
+
+fn perceptual_hash(image: &GrayImage) -> u64 {
+    let sample = image::imageops::resize(image, FINGERPRINT_SIDE, FINGERPRINT_SIDE, FilterType::Lanczos3);
+    let basis = dct_basis();
+    let mut coefficients = [0.0_f64; 64];
+
+    for (index, coefficient) in coefficients.iter_mut().enumerate() {
+        let u = index / 8;
+        let v = index % 8;
+        let mut total = 0.0;
+
+        for x in 0..FINGERPRINT_SIDE as usize {
+            let horizontal = basis[u][x];
+
+            for (y, vertical) in basis[v].iter().enumerate() {
+                total += horizontal * vertical * f64::from(sample.get_pixel(x as u32, y as u32)[0]);
+            }
+        }
+
+        *coefficient = total;
+    }
+
+    let mut ordered = coefficients[1..].to_vec();
+    ordered.sort_by(f64::total_cmp);
+    let median = ordered[ordered.len() / 2];
+    let mut hash = 0_u64;
+
+    for coefficient in coefficients {
+        hash = (hash << 1) | u64::from(coefficient > median);
+    }
+
+    hash
+}
+
+fn dct_basis() -> [[f64; 32]; 8] {
+    let mut basis = [[0.0_f64; 32]; 8];
+
+    for (u, row) in basis.iter_mut().enumerate() {
+        let scale = if u == 0 {
+            (1.0 / 32.0_f64).sqrt()
+        } else {
+            (2.0 / 32.0_f64).sqrt()
+        };
+
+        for (x, value) in row.iter_mut().enumerate() {
+            *value = scale * (((2 * x + 1) as f64 * u as f64 * PI) / 64.0).cos();
+        }
+    }
+
+    basis
+}
+
+fn difference_hash(image: &GrayImage) -> u64 {
+    let sample = image::imageops::resize(image, 9, 8, FilterType::Lanczos3);
+    let mut hash = 0_u64;
+
+    for y in 0..8 {
+        for x in 0..8 {
+            let left = sample.get_pixel(x, y)[0];
+            let right = sample.get_pixel(x + 1, y)[0];
+
+            hash = (hash << 1) | u64::from(right > left);
+        }
+    }
+
+    hash
+}
+
+fn signature(image: &GrayImage) -> Vec<u8> {
+    image::imageops::resize(image, FINGERPRINT_SIDE, FINGERPRINT_SIDE, FilterType::Lanczos3).into_raw()
+}
+
+fn same_aspect_ratio(left: (i32, i32), right: (i32, i32)) -> bool {
+    if left.0 <= 0 || left.1 <= 0 || right.0 <= 0 || right.1 <= 0 {
+        return false;
+    }
+
+    let left = left.0 as f32 / left.1 as f32;
+    let right = right.0 as f32 / right.1 as f32;
+
+    (left - right).abs() / left.max(right) <= ASPECT_RATIO_TOLERANCE
+}
+
 fn color_family(red: u8, green: u8, blue: u8) -> ColorFamily {
     let (hue, saturation, lightness) = hsl(red, green, blue);
 
@@ -267,4 +458,52 @@ fn hsl(red: u8, green: u8, blue: u8) -> (f32, f32, f32) {
     };
 
     (if hue < 0.0 { hue + 360.0 } else { hue }, saturation, lightness)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::{Rgb, RgbImage};
+
+    fn fixture(format: ImageFormat) -> Vec<u8> {
+        let image = RgbImage::from_fn(1600, 1200, |x, y| Rgb([(x % 256) as u8, (y % 256) as u8, 120]));
+        let mut output = Cursor::new(Vec::new());
+
+        DynamicImage::ImageRgb8(image)
+            .write_to(&mut output, format)
+            .expect("the fixture image should encode");
+
+        output.into_inner()
+    }
+
+    fn other_fixture() -> Vec<u8> {
+        let image = RgbImage::from_fn(1600, 1200, |x, y| {
+            let shade = if ((x / 100) + (y / 100)) % 2 == 0 { 20 } else { 235 };
+
+            Rgb([shade, 128, 255 - shade])
+        });
+        let mut output = Cursor::new(Vec::new());
+
+        DynamicImage::ImageRgb8(image)
+            .write_to(&mut output, ImageFormat::Png)
+            .expect("the fixture image should encode");
+
+        output.into_inner()
+    }
+
+    #[test]
+    fn a_reencoded_copy_matches_its_source() {
+        let left = fingerprint_from_bytes(&fixture(ImageFormat::Png)).expect("png fingerprint");
+        let right = fingerprint_from_bytes(&fixture(ImageFormat::Jpeg)).expect("jpeg fingerprint");
+
+        assert!(left.visual(1600, 1200).is_duplicate_of(&right.visual(1600, 1200)));
+    }
+
+    #[test]
+    fn a_different_picture_does_not_match() {
+        let left = fingerprint_from_bytes(&fixture(ImageFormat::Png)).expect("png fingerprint");
+        let right = fingerprint_from_bytes(&other_fixture()).expect("other fingerprint");
+
+        assert!(!left.visual(1600, 1200).is_duplicate_of(&right.visual(1600, 1200)));
+    }
 }

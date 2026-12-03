@@ -1,4 +1,5 @@
 mod auctions_settle;
+mod gallery_dedupe;
 mod gallery_images;
 mod gallery_import;
 mod gallery_originals;

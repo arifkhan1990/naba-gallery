@@ -1,8 +1,22 @@
+use std::io::Cursor;
+
+use image::{DynamicImage, ImageFormat, Rgb, RgbImage};
 use laravel::http::client::Attachment;
 use laravel::storage;
 use laravel::testing::prelude::*;
 
 use app::models::{Photo, PhotoEvent, PhotoOwnership, PhotoSource, User};
+
+fn fixture_image(format: ImageFormat, name: &str) -> Attachment {
+    let image = RgbImage::from_fn(2000, 1500, |x, y| Rgb([(x % 256) as u8, (y % 256) as u8, 120]));
+    let mut output = Cursor::new(Vec::new());
+
+    DynamicImage::ImageRgb8(image)
+        .write_to(&mut output, format)
+        .expect("the fixture image should encode");
+
+    Attachment::from_data(output.into_inner(), name)
+}
 
 #[laravel::test]
 async fn a_member_can_upload_and_own_a_photograph(app: Application) -> laravel::Result<()> {
@@ -37,6 +51,30 @@ async fn a_member_can_upload_and_own_a_photograph(app: Application) -> laravel::
         .await?
         .expect("the upload is written to the provenance log");
     assert_eq!(event.kind, app::models::PhotoEventKind::Uploaded);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_visually_duplicate_upload_is_rejected(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("public")?;
+    let user = User::factory().create().await?;
+
+    app.post("/studio/photos")
+        .attach("photo", fixture_image(ImageFormat::Png, "first.png"))
+        .form([("title", "First copy")])
+        .acting_as(&user)
+        .await
+        .assert_redirect_to("/studio/photos");
+
+    app.post("/studio/photos")
+        .attach("photo", fixture_image(ImageFormat::Jpeg, "second.jpg"))
+        .form([("title", "Second copy")])
+        .acting_as(&user)
+        .await
+        .assert_invalid(&["photo"]);
+
+    assert_eq!(Photo::query().count().await?, 1);
 
     Ok(())
 }

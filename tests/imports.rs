@@ -24,6 +24,17 @@ fn sample_png_at(width: u32, height: u32) -> Vec<u8> {
     output.into_inner()
 }
 
+fn sample_jpeg() -> Vec<u8> {
+    let image = RgbImage::from_fn(1600, 1200, |x, y| Rgb([(x % 256) as u8, (y % 256) as u8, 120]));
+    let mut output = Cursor::new(Vec::new());
+
+    DynamicImage::ImageRgb8(image)
+        .write_to(&mut output, ImageFormat::Jpeg)
+        .expect("the JPEG fixture should encode");
+
+    output.into_inner()
+}
+
 async fn queued_picsum_import() -> laravel::Result<ImportRun> {
     queued_import(PhotoSource::Picsum, None).await
 }
@@ -130,6 +141,61 @@ async fn duplicate_imports_are_skipped(app: Application) -> laravel::Result<()> 
         .with(
             "picsum.photos/id/77/*",
             client::response().header("content-type", "image/png").body(image),
+        );
+
+    for _ in 0..2 {
+        let run = queued_picsum_import().await?;
+
+        ImportPhotos { import_run_id: run.id }.dispatch_sync().await?;
+    }
+
+    app.assert_database_count("photos", 1).await;
+
+    let run = ImportRun::query()
+        .order_by(ImportRun::id.desc())
+        .first()
+        .await?
+        .expect("the second import should exist");
+
+    assert_eq!(run.skipped_count, 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn visually_identical_imports_with_different_bytes_are_skipped(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("public")?;
+    let png = sample_png();
+    let jpeg = sample_jpeg();
+    let _http = client::fake()
+        .with(
+            "picsum.photos/v2/list*",
+            json!([
+                {
+                    "id": "201",
+                    "author": "First Author",
+                    "width": 2000,
+                    "height": 1500,
+                    "url": "https://picsum.photos/id/201/info",
+                    "download_url": "https://picsum.photos/id/201/2000/1500"
+                },
+                {
+                    "id": "202",
+                    "author": "Second Author",
+                    "width": 2000,
+                    "height": 1500,
+                    "url": "https://picsum.photos/id/202/info",
+                    "download_url": "https://picsum.photos/id/202/2000/1500"
+                }
+            ]),
+        )
+        .with(
+            "picsum.photos/id/201/*",
+            client::response().header("content-type", "image/png").body(png),
+        )
+        .with(
+            "picsum.photos/id/202/*",
+            client::response().header("content-type", "image/jpeg").body(jpeg),
         );
 
     for _ in 0..2 {

@@ -221,6 +221,12 @@ pub struct Photo {
     pub dominant_color: String,
     pub placeholder: String,
     pub checksum: String,
+    #[serde(skip)]
+    pub perceptual_hash: Option<i64>,
+    #[serde(skip)]
+    pub difference_hash: Option<i64>,
+    #[serde(skip)]
+    pub image_signature: Option<Vec<u8>>,
     #[default]
     pub featured: bool,
     #[default]
@@ -274,6 +280,9 @@ impl PhotoFactory {
             dominant_color: "#5b5560",
             placeholder: "data:image/jpeg;base64,",
             checksum: format!("{compact}{compact}"),
+            perceptual_hash: None::<i64>,
+            difference_hash: None::<i64>,
+            image_signature: None::<Vec<u8>>,
             import_run_id: None::<i64>,
             uploaded_by_id: None::<i64>,
         })

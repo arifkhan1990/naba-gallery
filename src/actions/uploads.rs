@@ -1,3 +1,4 @@
+use laravel::db;
 use laravel::model::create;
 
 use crate::actions::{ownership, photos as photo_actions};
@@ -53,43 +54,66 @@ pub async fn store(payload: NewUpload<'_>) -> laravel::Result<Photo> {
     let base = format!("photos/{}/{}", &checksum[..2], checksum);
     let disk = gallery_storage::disk()?;
     let originals = gallery_storage::originals_disk()?;
-    let original = format!("{base}/original.{}", processed.original_extension);
-
-    originals.put(&original, bytes).await?;
-
-    for file in &processed.files {
-        disk.put(&format!("{base}/{}", file.name), file.bytes.as_slice())
-            .await?;
-    }
-
     let source_id = laravel::str::uuid().to_string();
-    let slug = photo_actions::unique_slug(title, &source_id).await?;
 
-    let stored = create!(Photo {
-        slug,
-        title,
-        description,
-        source: PhotoSource::Upload,
-        source_id: &source_id,
-        source_url: None::<String>,
-        author: &user.name,
-        author_url: None::<String>,
-        license: "All rights reserved",
-        license_url: None::<String>,
-        storage_path: base,
-        original_extension: processed.original_extension,
-        width: processed.width,
-        height: processed.height,
-        orientation: processed.orientation,
-        color: processed.color,
-        dominant_color: processed.dominant_color,
-        placeholder: processed.placeholder,
-        checksum,
-        featured: false,
-        import_run_id: None::<i64>,
-        uploaded_by_id: Some(user.id),
+    let stored = db::transaction(async |_| {
+        photo_actions::lock_photo_creation().await?;
+
+        if Photo::query().filter(Photo::checksum.eq(&checksum)).exists().await? {
+            return Ok(None);
+        }
+
+        if photo_actions::exists_visual_duplicate(processed.visual()).await? {
+            return Ok(None);
+        }
+
+        let original = format!("{base}/original.{}", processed.original_extension);
+
+        originals.put(&original, bytes).await?;
+
+        for file in &processed.files {
+            disk.put(&format!("{base}/{}", file.name), file.bytes.as_slice())
+                .await?;
+        }
+
+        let slug = photo_actions::unique_slug(title, &source_id).await?;
+
+        let stored = create!(Photo {
+            slug,
+            title,
+            description,
+            source: PhotoSource::Upload,
+            source_id: &source_id,
+            source_url: None::<String>,
+            author: &user.name,
+            author_url: None::<String>,
+            license: "All rights reserved",
+            license_url: None::<String>,
+            storage_path: base,
+            original_extension: processed.original_extension,
+            width: processed.width,
+            height: processed.height,
+            orientation: processed.orientation,
+            color: processed.color,
+            dominant_color: processed.dominant_color,
+            placeholder: processed.placeholder,
+            checksum,
+            perceptual_hash: Some(processed.perceptual_hash),
+            difference_hash: Some(processed.difference_hash),
+            image_signature: Some(processed.image_signature),
+            featured: false,
+            import_run_id: None::<i64>,
+            uploaded_by_id: Some(user.id),
+        })
+        .await?;
+
+        Ok(Some(stored))
     })
     .await?;
+
+    let Some(stored) = stored else {
+        return Err(invalid("photo", "This photograph is already in the archive."));
+    };
 
     let tag_ids = photo_actions::resolve_tags(&tags).await?;
 
