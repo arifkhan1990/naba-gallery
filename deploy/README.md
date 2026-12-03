@@ -92,6 +92,15 @@ docker compose --env-file .env.production run --rm app gallery:images:optimize
 
 Run it before switching traffic to a release that uses the new responsive image URLs. New imports and uploads generate the variants automatically.
 
+Existing archives also need visual fingerprints once. The dedupe command fills any missing fingerprints and removes duplicate photographs, keeping the best copy. Preview it, then run it:
+
+```sh
+docker compose --env-file .env.production run --rm app gallery:images:dedupe --dry-run
+docker compose --env-file .env.production run --rm app gallery:images:dedupe
+```
+
+New imports and uploads write fingerprints automatically, so the cleanup is only needed for rows created before this release.
+
 ## 5. Scheduled imports
 
 The scheduler runs `SyncGallery` every 30 minutes:
@@ -115,7 +124,7 @@ GALLERY_MIN_UPLOAD_LONGEST_SIDE=1200
 - Subjects come from the built-in per-source pools in `src/services/subjects.rs` (Openverse/Flickr: the full category list, Wikimedia: featured-picture subjects, the museums: catalogue subjects, NASA: space, Mastodon: open-license hashtags), rotated by least-used subject.
 - `GALLERY_SYNC_QUERIES` replaces every pool with one comma-separated list; `GALLERY_SYNC_QUERY` replaces the rotation with one fixed subject.
 - `GALLERY_FLICKR_KEY` is a free Flickr API key. Without it, the scheduled sync skips Flickr.
-- Images below `GALLERY_MIN_LONGEST_SIDE` are skipped, and duplicates are skipped by remote ID and checksum. Member uploads use `GALLERY_MIN_UPLOAD_LONGEST_SIDE` (default `1200`).
+- Images below `GALLERY_MIN_LONGEST_SIDE` are skipped, and duplicates are skipped by remote ID, checksum, and visual fingerprint. Member uploads use `GALLERY_MIN_UPLOAD_LONGEST_SIDE` (default `1200`).
 
 Run it manually once:
 

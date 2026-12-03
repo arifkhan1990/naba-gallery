@@ -217,6 +217,26 @@ docker compose --env-file .env.production run --rm app gallery:images:optimize
 
 The command is idempotent, skips photographs whose variants already exist, and accepts `--limit=100` for a trial run or `--force` to rebuild. Run it before pointing the frontend at the new release so no WebP request 404s.
 
+### Duplicate cleanup
+
+Every import and upload is fingerprinted with a perceptual hash, a difference hash, and a 32×32 grayscale signature. A photograph is skipped when the archive already holds the same picture, even if it arrives from a different source, at another size, or re-encoded as JPEG/WebP.
+
+Existing archives need their fingerprints once. The dedupe command fills missing fingerprints and removes duplicate rows, keeping the best copy (member uploads and photographs with ownership, auction, exhibition, favorite, or collection activity are preferred). Preview first:
+
+```sh
+cargo run -- gallery:images:dedupe --dry-run
+cargo run -- gallery:images:dedupe
+```
+
+In a deployed container:
+
+```sh
+docker compose --env-file .env.production run --rm app gallery:images:dedupe --dry-run
+docker compose --env-file .env.production run --rm app gallery:images:dedupe
+```
+
+The command is repeatable; `--refresh` recomputes every fingerprint.
+
 ## Importing photographs
 
 Most sources are keyless. Flickr needs a free API key; Mastodon needs no key.
@@ -254,7 +274,7 @@ archive stays high-resolution. Member uploads use a separate, lower floor:
 
 Or use **Admin → Imports**. The import is queued, so keep `npm run dev:queue` (or `cargo run -- queue:work`) running. The import page polls for live progress.
 
-Limits: 1–200 photographs per run. Duplicates are skipped by remote ID and SHA-256 checksum.
+Limits: 1–200 photographs per run. Duplicates are skipped by remote ID, SHA-256 checksum, and visual fingerprint.
 
 ### What happens to an image
 
@@ -262,7 +282,7 @@ Limits: 1–200 photographs per run. Duplicates are skipped by remote ID and SHA
 2. The largest practical original is downloaded with a timeout, retries, a 30 MiB size cap, and an 80-megapixel decode guard.
 3. The original is stored on the configured gallery disk at `photos/{checksum[..2]}/{checksum}/original.{ext}`.
 4. Three JPEG variants are generated: `thumb.jpg` (720w), `medium.jpg` (1400w), and `large.jpg` (2400w).
-5. A 24px LQIP data URI, dominant color, color family, orientation, and dimensions are stored with the record.
+5. A perceptual fingerprint, a 24px LQIP data URI, dominant color, color family, orientation, and dimensions are stored with the record.
 6. Tags and source/license metadata are attached.
 7. The first three photographs in a fresh archive are featured automatically.
 
@@ -441,8 +461,9 @@ Photographs and artworks remain the property of their creators. The gallery disp
 - `src/jobs/settle_auctions.rs` — scheduled auction settlement
 - `src/jobs/import_photos.rs` — background import runner
 - `src/services/gallery.rs` — source fetchers for Picsum, Openverse, Wikimedia, Cleveland, The Met, NASA, Flickr, and Mastodon
-- `src/services/images.rs` — checksum, resize, LQIP, dominant color
-- `src/actions/photos.rs` — download/store/import/tag operations
+- `src/services/images.rs` — checksum, visual fingerprint, resize, LQIP, dominant color
+- `src/actions/photos.rs` — download/store/import/tag/deduplicate operations
+- `src/console/gallery_dedupe.rs` — fingerprint backfill and duplicate cleanup
 - `resources/js/pages/` — Inertia pages
 - `resources/js/components/gallery/` — masonry, lightbox, filters, pickers
 - `database/migrations/` — gallery and admin schema

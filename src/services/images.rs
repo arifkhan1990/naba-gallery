@@ -24,7 +24,6 @@ const JPEG_MEDIUM_QUALITY: u8 = 82;
 const JPEG_LARGE_QUALITY: u8 = 80;
 
 const FINGERPRINT_SIDE: u32 = 32;
-const PERCEPTUAL_HASH_BITS: u32 = 16;
 const DIFFERENCE_HASH_BITS: u32 = 4;
 const SIGNATURE_DIFFERENCE_LIMIT: f32 = 8.0;
 const ASPECT_RATIO_TOLERANCE: f32 = 0.02;
@@ -99,10 +98,6 @@ impl Visual<'_> {
             return false;
         }
 
-        if (self.perceptual_hash as u64 ^ other.perceptual_hash as u64).count_ones() > PERCEPTUAL_HASH_BITS {
-            return false;
-        }
-
         if (self.difference_hash as u64 ^ other.difference_hash as u64).count_ones() > DIFFERENCE_HASH_BITS {
             return false;
         }
@@ -136,7 +131,7 @@ pub fn fingerprint_from_bytes(bytes: &[u8]) -> laravel::Result<Fingerprint> {
     let image = image::load_from_memory(bytes)
         .map_err(|error| laravel::Error::msg(format!("the image could not be decoded: {error}")))?;
 
-    Ok(fingerprint(&image))
+    Ok(fingerprint(&fit_width(&image, MEDIUM_WIDTH)))
 }
 
 pub fn process(bytes: &[u8]) -> laravel::Result<ProcessedImage> {
@@ -173,7 +168,7 @@ pub fn process(bytes: &[u8]) -> laravel::Result<ProcessedImage> {
 
     let (dominant_color, color) = dominant_color(&image)?;
     let placeholder = placeholder(&image)?;
-    let fingerprint = fingerprint(&image);
+    let fingerprint = fingerprint(&medium);
 
     Ok(ProcessedImage {
         original_extension,
@@ -465,45 +460,69 @@ mod tests {
     use super::*;
     use image::{Rgb, RgbImage};
 
-    fn fixture(format: ImageFormat) -> Vec<u8> {
-        let image = RgbImage::from_fn(1600, 1200, |x, y| Rgb([(x % 256) as u8, (y % 256) as u8, 120]));
+    fn photo_like(width: u32, height: u32) -> DynamicImage {
+        DynamicImage::ImageRgb8(RgbImage::from_fn(width, height, |x, y| {
+            let block = if ((x / 40) + (y / 40)) % 2 == 0 { 30 } else { 220 };
+
+            Rgb([block, (x * 255 / width) as u8, (y * 255 / height) as u8])
+        }))
+    }
+
+    fn different_picture(width: u32, height: u32) -> DynamicImage {
+        DynamicImage::ImageRgb8(RgbImage::from_fn(width, height, |x, y| {
+            let shade = if ((x / 100) + (y / 100)) % 2 == 0 { 20 } else { 235 };
+
+            Rgb([shade, 128, 255 - shade])
+        }))
+    }
+
+    fn encoded(image: &DynamicImage, format: ImageFormat) -> Vec<u8> {
         let mut output = Cursor::new(Vec::new());
 
-        DynamicImage::ImageRgb8(image)
+        image
             .write_to(&mut output, format)
             .expect("the fixture image should encode");
 
         output.into_inner()
     }
 
-    fn other_fixture() -> Vec<u8> {
-        let image = RgbImage::from_fn(1600, 1200, |x, y| {
-            let shade = if ((x / 100) + (y / 100)) % 2 == 0 { 20 } else { 235 };
-
-            Rgb([shade, 128, 255 - shade])
-        });
-        let mut output = Cursor::new(Vec::new());
-
-        DynamicImage::ImageRgb8(image)
-            .write_to(&mut output, ImageFormat::Png)
-            .expect("the fixture image should encode");
-
-        output.into_inner()
+    fn medium(image: &DynamicImage) -> DynamicImage {
+        image.resize_exact(1400, 1050, FilterType::Lanczos3)
     }
 
     #[test]
     fn a_reencoded_copy_matches_its_source() {
-        let left = fingerprint_from_bytes(&fixture(ImageFormat::Png)).expect("png fingerprint");
-        let right = fingerprint_from_bytes(&fixture(ImageFormat::Jpeg)).expect("jpeg fingerprint");
+        let medium = medium(&photo_like(3200, 2400));
+        let left = fingerprint_from_bytes(&encoded(&medium, ImageFormat::Png)).expect("png fingerprint");
+        let right = fingerprint_from_bytes(&encoded(&medium, ImageFormat::Jpeg)).expect("jpeg fingerprint");
 
-        assert!(left.visual(1600, 1200).is_duplicate_of(&right.visual(1600, 1200)));
+        assert!(left.visual(1400, 1050).is_duplicate_of(&right.visual(1400, 1050)));
+    }
+
+    #[test]
+    fn a_rescaled_source_matches_after_canonicalisation() {
+        let large = photo_like(4000, 3000);
+        let small = large.resize_exact(2800, 2100, FilterType::Lanczos3);
+        let left = fingerprint(&medium(&large));
+        let right = fingerprint(&medium(&small));
+
+        assert!(left.visual(1400, 1050).is_duplicate_of(&right.visual(1400, 1050)));
+    }
+
+    #[test]
+    fn an_encoded_medium_matches_the_in_memory_medium() {
+        let medium = medium(&photo_like(3200, 2400));
+        let left = fingerprint(&medium);
+        let right = fingerprint_from_bytes(&encoded(&medium, ImageFormat::Jpeg)).expect("jpeg fingerprint");
+
+        assert!(left.visual(1400, 1050).is_duplicate_of(&right.visual(1400, 1050)));
     }
 
     #[test]
     fn a_different_picture_does_not_match() {
-        let left = fingerprint_from_bytes(&fixture(ImageFormat::Png)).expect("png fingerprint");
-        let right = fingerprint_from_bytes(&other_fixture()).expect("other fingerprint");
+        let left = fingerprint(&medium(&photo_like(3200, 2400)));
+        let right = fingerprint(&medium(&different_picture(3200, 2400)));
 
-        assert!(!left.visual(1600, 1200).is_duplicate_of(&right.visual(1600, 1200)));
+        assert!(!left.visual(1400, 1050).is_duplicate_of(&right.visual(1400, 1050)));
     }
 }
