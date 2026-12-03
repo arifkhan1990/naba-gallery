@@ -3,7 +3,8 @@ use laravel::prelude::*;
 use laravel::stream::{self, StreamExt};
 use serde::Deserialize;
 
-use crate::models::PhotoSource;
+use crate::config::GallerySources;
+use crate::models::{Photo, PhotoSource};
 
 const USER_AGENT: &str = "NabaGallery/1.0 (image gallery demo)";
 const MIN_LONGEST_SIDE: u32 = 1200;
@@ -43,6 +44,8 @@ pub async fn fetch(
         PhotoSource::Cleveland => fetch_cleveland(query, page, per_page).await,
         PhotoSource::Met => fetch_met(query, page, per_page).await,
         PhotoSource::Nasa => fetch_nasa(query, page, per_page).await,
+        PhotoSource::Flickr => fetch_flickr(query, page, per_page).await,
+        PhotoSource::Mastodon => fetch_mastodon(query, page, per_page).await,
         PhotoSource::Upload => Err(laravel::Error::msg("member uploads are not imported")),
     }
 }
@@ -978,6 +981,437 @@ fn best_nasa_link(links: Vec<NasaLink>) -> Option<NasaLink> {
 
             (u8::from(link.rel == "canonical"), width * height)
         })
+}
+
+#[derive(Deserialize)]
+struct FlickrResponse {
+    #[serde(default)]
+    photos: Option<FlickrPhotos>,
+    #[serde(default)]
+    stat: String,
+    #[serde(default)]
+    message: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct FlickrPhotos {
+    #[serde(default)]
+    photo: Vec<FlickrPhoto>,
+}
+
+#[derive(Deserialize)]
+struct FlickrPhoto {
+    id: String,
+    owner: String,
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    ownername: String,
+    #[serde(default)]
+    description: Option<FlickrDescription>,
+    #[serde(default)]
+    license: Option<serde_json::Value>,
+    #[serde(default)]
+    url_o: Option<String>,
+    #[serde(default)]
+    url_k: Option<String>,
+    #[serde(default)]
+    url_h: Option<String>,
+    #[serde(default)]
+    url_b: Option<String>,
+    #[serde(default)]
+    o_width: Option<serde_json::Value>,
+    #[serde(default)]
+    o_height: Option<serde_json::Value>,
+    #[serde(default)]
+    tags: String,
+}
+
+#[derive(Deserialize)]
+struct FlickrDescription {
+    #[serde(default, rename = "_content")]
+    content: String,
+}
+
+async fn fetch_flickr(query: Option<&str>, page: u32, per_page: u32) -> laravel::Result<Vec<RemotePhoto>> {
+    let config = laravel::config();
+    let sources = config.section::<GallerySources>();
+    let api_key = sources
+        .flickr_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|key| !key.is_empty())
+        .ok_or_else(|| laravel::Error::msg("GALLERY_FLICKR_KEY is not configured"))?;
+    let query = query.filter(|query| !query.trim().is_empty());
+
+    let mut parameters = vec![
+        ("method", "flickr.photos.search".to_owned()),
+        ("api_key", api_key.to_owned()),
+        ("license", "1,2,3,4,5,6,7,8,9,10".to_owned()),
+        ("content_type", "1".to_owned()),
+        ("media", "photos".to_owned()),
+        (
+            "extras",
+            "url_o,url_k,url_h,url_b,owner_name,description,license,tags,o_dims".to_owned(),
+        ),
+        ("per_page", per_page.to_string()),
+        ("page", page.to_string()),
+        ("safe_search", "1".to_owned()),
+        ("format", "json".to_owned()),
+        ("nojsoncallback", "1".to_owned()),
+        (
+            "sort",
+            if query.is_some() {
+                "relevance"
+            } else {
+                "date-posted-desc"
+            }
+            .to_owned(),
+        ),
+    ];
+
+    if let Some(query) = query {
+        parameters.push(("text", query.to_owned()));
+    }
+
+    let response: FlickrResponse = client::get("https://api.flickr.com/services/rest/")
+        .query(parameters)
+        .header("user-agent", USER_AGENT)
+        .accept_json()
+        .timeout(45.seconds())
+        .retry(2, 2.seconds())
+        .ensure_successful()
+        .await?
+        .json()?;
+
+    if response.stat != "ok" {
+        return Err(laravel::Error::msg(
+            response
+                .message
+                .unwrap_or_else(|| "Flickr rejected the request".to_owned()),
+        ));
+    }
+
+    let mut photos = Vec::new();
+
+    for photo in response.photos.map(|photos| photos.photo).unwrap_or_default() {
+        let Some(download_url) = flickr_download_url(&photo) else {
+            continue;
+        };
+
+        let (license, license_url) = flickr_license(json_u64(&photo.license).unwrap_or(0) as u32);
+        let author = if photo.ownername.trim().is_empty() {
+            "Flickr photographer".to_owned()
+        } else {
+            truncate(&clean_text(&photo.ownername), 120)
+        };
+        let title = if photo.title.trim().is_empty() {
+            format!("Flickr photograph by {author}")
+        } else {
+            truncate(&clean_text(&photo.title), 120)
+        };
+        let description = photo
+            .description
+            .map(|description| truncate(&clean_text(&description.content), 600))
+            .filter(|description| !description.is_empty());
+        let mut tags = photo
+            .tags
+            .split_whitespace()
+            .map(|tag| tag.trim().to_lowercase())
+            .filter(|tag| !tag.is_empty())
+            .collect::<Vec<_>>();
+
+        push_tag(&mut tags, "flickr");
+        tags.truncate(8);
+        let source_url = format!("https://www.flickr.com/photos/{}/{}", photo.owner, photo.id);
+        let author_url = format!("https://www.flickr.com/people/{}/", photo.owner);
+
+        photos.push(RemotePhoto {
+            source: PhotoSource::Flickr,
+            source_id: photo.id,
+            title,
+            description,
+            download_url,
+            source_url: Some(source_url),
+            author,
+            author_url: Some(author_url),
+            license: license.to_owned(),
+            license_url: license_url.map(str::to_owned),
+            tags,
+        });
+    }
+
+    Ok(photos)
+}
+
+fn flickr_download_url(photo: &FlickrPhoto) -> Option<String> {
+    let original_pixels = match (json_u64(&photo.o_width), json_u64(&photo.o_height)) {
+        (Some(width), Some(height)) => Some(width * height),
+        _ => None,
+    };
+    let original_is_manageable = original_pixels.is_none_or(|pixels| pixels <= MAX_ORIGINAL_PIXELS);
+
+    if original_is_manageable && let Some(url) = photo.url_o.as_deref().filter(|url| !url.trim().is_empty()) {
+        return Some(url.to_owned());
+    }
+
+    [photo.url_k.as_deref(), photo.url_h.as_deref(), photo.url_b.as_deref()]
+        .into_iter()
+        .flatten()
+        .find(|url| !url.trim().is_empty())
+        .map(str::to_owned)
+}
+
+fn flickr_license(id: u32) -> (&'static str, Option<&'static str>) {
+    match id {
+        1 => (
+            "CC BY-NC-SA",
+            Some("https://creativecommons.org/licenses/by-nc-sa/4.0/"),
+        ),
+        2 => ("CC BY-NC", Some("https://creativecommons.org/licenses/by-nc/4.0/")),
+        3 => (
+            "CC BY-NC-ND",
+            Some("https://creativecommons.org/licenses/by-nc-nd/4.0/"),
+        ),
+        4 => ("CC BY", Some("https://creativecommons.org/licenses/by/4.0/")),
+        5 => ("CC BY-SA", Some("https://creativecommons.org/licenses/by-sa/4.0/")),
+        6 => ("CC BY-ND", Some("https://creativecommons.org/licenses/by-nd/4.0/")),
+        7 => (
+            "No known copyright restrictions",
+            Some("https://www.flickr.com/commons/usage/"),
+        ),
+        8 => (
+            "United States Government Work",
+            Some("https://www.usa.gov/government-works"),
+        ),
+        9 => ("CC0", Some("https://creativecommons.org/publicdomain/zero/1.0/")),
+        10 => (
+            "Public Domain Mark",
+            Some("https://creativecommons.org/publicdomain/mark/1.0/"),
+        ),
+        _ => ("Flickr", Some("https://www.flickr.com/")),
+    }
+}
+
+fn json_u64(value: &Option<serde_json::Value>) -> Option<u64> {
+    value.as_ref().and_then(|value| {
+        value
+            .as_u64()
+            .or_else(|| value.as_str().and_then(|value| value.parse().ok()))
+    })
+}
+
+#[derive(Deserialize)]
+struct MastodonStatus {
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    url: Option<String>,
+    #[serde(default)]
+    content: String,
+    #[serde(default)]
+    account: MastodonAccount,
+    #[serde(default)]
+    media_attachments: Vec<MastodonMedia>,
+    #[serde(default)]
+    tags: Vec<MastodonTag>,
+}
+
+#[derive(Deserialize, Default)]
+struct MastodonAccount {
+    #[serde(default)]
+    display_name: String,
+    #[serde(default)]
+    acct: String,
+    #[serde(default)]
+    url: String,
+}
+
+#[derive(Deserialize)]
+struct MastodonMedia {
+    #[serde(rename = "type", default)]
+    kind: String,
+    #[serde(default)]
+    url: String,
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
+    meta: Option<MastodonMediaMeta>,
+}
+
+#[derive(Deserialize)]
+struct MastodonMediaMeta {
+    #[serde(default)]
+    original: Option<MastodonOriginal>,
+}
+
+#[derive(Deserialize)]
+struct MastodonOriginal {
+    #[serde(default)]
+    width: u32,
+    #[serde(default)]
+    height: u32,
+}
+
+#[derive(Deserialize)]
+struct MastodonTag {
+    #[serde(default)]
+    name: String,
+}
+
+async fn fetch_mastodon(query: Option<&str>, _page: u32, per_page: u32) -> laravel::Result<Vec<RemotePhoto>> {
+    let config = laravel::config();
+    let sources = config.section::<GallerySources>();
+    let tag = query
+        .map(str::trim)
+        .filter(|tag| !tag.is_empty())
+        .unwrap_or("cc0")
+        .to_ascii_lowercase()
+        .chars()
+        .filter(|character| character.is_ascii_alphanumeric() || *character == '_')
+        .collect::<String>();
+    let tag = if tag.is_empty() { "cc0".to_owned() } else { tag };
+    let base = sources.mastodon_base();
+    let cursor = mastodon_cursor().await?;
+    let mut parameters = vec![
+        ("limit", per_page.min(40).to_string()),
+        ("only_media", "true".to_owned()),
+    ];
+
+    if let Some(cursor) = cursor {
+        parameters.push(("max_id", cursor.to_string()));
+    }
+
+    let statuses: Vec<MastodonStatus> = client::get(format!("{base}/api/v1/timelines/tag/{tag}"))
+        .query(parameters)
+        .header("user-agent", USER_AGENT)
+        .accept_json()
+        .timeout(45.seconds())
+        .retry(2, 2.seconds())
+        .ensure_successful()
+        .await?
+        .json()?;
+    let (license, license_url) = mastodon_license(&tag);
+    let mut photos = Vec::new();
+
+    for status in statuses {
+        let MastodonStatus {
+            id,
+            url,
+            content,
+            account,
+            media_attachments,
+            tags,
+        } = status;
+        let author = if !account.display_name.trim().is_empty() {
+            truncate(&clean_text(&account.display_name), 120)
+        } else if !account.acct.is_empty() {
+            truncate(&account.acct, 120)
+        } else {
+            "Mastodon user".to_owned()
+        };
+        let content = clean_text(&content);
+        let author_url = if account.url.is_empty() {
+            None
+        } else {
+            Some(account.url)
+        };
+
+        for (index, media) in media_attachments.into_iter().enumerate() {
+            if media.kind != "image" || media.url.trim().is_empty() {
+                continue;
+            }
+
+            if let Some(original) = media.meta.as_ref().and_then(|meta| meta.original.as_ref()) {
+                let longest = original.width.max(original.height);
+
+                if longest > 0 && longest < MIN_LONGEST_SIDE {
+                    continue;
+                }
+            }
+
+            let title = media
+                .description
+                .as_deref()
+                .map(|description| truncate(&clean_text(description), 120))
+                .filter(|title| !title.is_empty())
+                .unwrap_or_else(|| {
+                    if content.is_empty() {
+                        truncate(&format!("Mastodon photograph by {author}"), 120)
+                    } else {
+                        truncate(&content, 120)
+                    }
+                });
+            let description = if content.is_empty() {
+                media
+                    .description
+                    .as_deref()
+                    .map(|description| truncate(&clean_text(description), 600))
+                    .filter(|description| !description.is_empty())
+            } else {
+                Some(truncate(&content, 600))
+            };
+            let mut photo_tags = tags
+                .iter()
+                .map(|tag| tag.name.trim().to_lowercase())
+                .filter(|tag| !tag.is_empty())
+                .collect::<Vec<_>>();
+
+            photo_tags.sort();
+            photo_tags.dedup();
+            push_tag(&mut photo_tags, "mastodon");
+            photo_tags.truncate(8);
+
+            photos.push(RemotePhoto {
+                source: PhotoSource::Mastodon,
+                source_id: format!("{id}-{index}"),
+                title,
+                description,
+                download_url: media.url,
+                source_url: url.clone(),
+                author: author.clone(),
+                author_url: author_url.clone(),
+                license: license.to_owned(),
+                license_url: license_url.map(str::to_owned),
+                tags: photo_tags,
+            });
+        }
+    }
+
+    Ok(photos)
+}
+
+async fn mastodon_cursor() -> laravel::Result<Option<u64>> {
+    let photo = Photo::query()
+        .filter(Photo::source.eq(PhotoSource::Mastodon))
+        .order_by(Photo::source_id.asc())
+        .first()
+        .await?;
+
+    Ok(photo.and_then(|photo| {
+        let status_id = photo.source_id.split('-').next()?;
+
+        status_id.parse().ok()
+    }))
+}
+
+fn mastodon_license(tag: &str) -> (&'static str, Option<&'static str>) {
+    match tag.to_ascii_lowercase().as_str() {
+        "cc0" => ("CC0", Some("https://creativecommons.org/publicdomain/zero/1.0/")),
+        "publicdomain" => (
+            "Public Domain",
+            Some("https://creativecommons.org/publicdomain/mark/1.0/"),
+        ),
+        "ccbysa" => ("CC BY-SA", Some("https://creativecommons.org/licenses/by-sa/4.0/")),
+        "ccby" => ("CC BY", Some("https://creativecommons.org/licenses/by/4.0/")),
+        "ccbync" => ("CC BY-NC", Some("https://creativecommons.org/licenses/by-nc/4.0/")),
+        "ccbyncsa" => (
+            "CC BY-NC-SA",
+            Some("https://creativecommons.org/licenses/by-nc-sa/4.0/"),
+        ),
+        "creativecommons" => ("Creative Commons", Some("https://creativecommons.org/")),
+        _ => ("Mastodon post", None),
+    }
 }
 
 fn clean_text(value: &str) -> String {

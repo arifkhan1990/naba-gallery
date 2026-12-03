@@ -1,9 +1,12 @@
-import logoDark from '../../images/naba-logo-dark.webp';
-import logoLight from '../../images/naba-logo-light.webp';
+import { useEffect, useState } from 'react';
+
 import { cn } from '../lib/utils';
 
 // The light file swaps only the white strokes to ink; the gold stays identical to the original mark.
-const sources = { light: logoLight, dark: logoDark } as const;
+const sources = {
+    light: '/brand/naba-logo-light.webp',
+    dark: '/brand/naba-logo-dark.webp',
+} as const;
 
 const heights = {
     sm: 'h-8',
@@ -20,38 +23,45 @@ interface Props {
 
 export default function BrandLogo({ size = 'md', variant = 'auto', className }: Props) {
     const height = heights[size];
+    const dark = useIsDark();
 
     if (variant !== 'auto') {
-        return (
-            <img
-                src={sources[variant]}
-                alt="Naba Gallery"
-                width={600}
-                height={201}
-                draggable={false}
-                className={cn('w-auto shrink-0 select-none', height, className)}
-            />
-        );
+        return <Logo source={sources[variant]} height={height} className={className} />;
     }
 
     return (
         <span className={cn('inline-flex shrink-0 items-center', className)}>
-            <img
-                src={logoLight}
-                alt="Naba Gallery"
-                width={600}
-                height={201}
-                draggable={false}
-                className={cn('w-auto select-none dark:hidden', height)}
-            />
-            <img
-                src={logoDark}
-                alt="Naba Gallery"
-                width={600}
-                height={201}
-                draggable={false}
-                className={cn('hidden w-auto select-none dark:block', height)}
-            />
+            <Logo source={dark ? sources.dark : sources.light} height={height} />
         </span>
     );
+}
+
+function Logo({ source, height, className }: { source: string; height: string; className?: string }) {
+    return (
+        <img
+            src={source}
+            alt="Naba Gallery"
+            width={400}
+            height={134}
+            draggable={false}
+            className={cn('w-auto select-none', height, className)}
+        />
+    );
+}
+
+function useIsDark(): boolean {
+    const [dark, setDark] = useState(() => isDark());
+
+    useEffect(() => {
+        const observer = new MutationObserver(() => setDark(isDark()));
+        observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+
+        return () => observer.disconnect();
+    }, []);
+
+    return dark;
+}
+
+function isDark(): boolean {
+    return typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
 }

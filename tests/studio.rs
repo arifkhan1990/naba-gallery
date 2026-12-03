@@ -42,6 +42,44 @@ async fn a_member_can_upload_and_own_a_photograph(app: Application) -> laravel::
 }
 
 #[laravel::test]
+async fn a_member_can_upload_a_photograph_below_the_import_floor(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("public")?;
+    let user = User::factory().create().await?;
+
+    app.post("/studio/photos")
+        .attach("photo", Attachment::fake_image("generated.png", 1408, 768))
+        .form([("title", "Misty rainforest stream")])
+        .acting_as(&user)
+        .await
+        .assert_redirect_to("/studio/photos");
+
+    let photo = Photo::first_where(Photo::uploaded_by_id.eq(user.id))
+        .await?
+        .expect("the photograph is stored");
+
+    assert_eq!((photo.width, photo.height), (1408, 768));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_member_upload_below_the_upload_floor_is_rejected(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("public")?;
+    let user = User::factory().create().await?;
+
+    app.post("/studio/photos")
+        .attach("photo", Attachment::fake_image("too-small.png", 1024, 768))
+        .form([("title", "Too small")])
+        .acting_as(&user)
+        .await
+        .assert_invalid(&["photo"]);
+
+    assert_eq!(Photo::query().count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn only_the_owner_can_download_a_member_photograph(app: Application) -> laravel::Result<()> {
     let _disk = storage::fake("public")?;
     let owner = User::factory().create().await?;

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, router, useForm } from '@inertiajs/react';
 import { Camera, ExternalLink, Gavel, Loader2, Trash2, UploadCloud } from 'lucide-react';
 
@@ -12,10 +12,14 @@ interface Props {
     deletable_ids: number[];
     viewer_id: number;
     money: MoneySettings;
+    min_upload_side: number;
 }
 
-export default function StudioPhotos({ photos, deletable_ids, viewer_id, money }: Props) {
+export default function StudioPhotos({ photos, deletable_ids, viewer_id, money, min_upload_side }: Props) {
     const [dragging, setDragging] = useState(false);
+    const [preview, setPreview] = useState<string | null>(null);
+    const [dimensions, setDimensions] = useState<{ width: number; height: number } | null>(null);
+    const previewUrl = useRef<string | null>(null);
     const fileInput = useRef<HTMLInputElement>(null);
     const form = useForm<{ photo: File | null; title: string; description: string; tags: string }>({
         photo: null,
@@ -24,7 +28,36 @@ export default function StudioPhotos({ photos, deletable_ids, viewer_id, money }
         tags: '',
     });
 
+    useEffect(
+        () => () => {
+            if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
+        },
+        [],
+    );
+
+    useEffect(() => {
+        if (!preview) {
+            setDimensions(null);
+            return;
+        }
+
+        const image = new Image();
+        image.onload = () => setDimensions({ width: image.naturalWidth, height: image.naturalHeight });
+        image.src = preview;
+
+        return () => {
+            image.onload = null;
+        };
+    }, [preview]);
+
+    const tooSmall =
+        dimensions !== null && min_upload_side > 0 && Math.max(dimensions.width, dimensions.height) < min_upload_side;
+
     function choose(file: File | null) {
+        if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
+
+        previewUrl.current = file ? URL.createObjectURL(file) : null;
+        setPreview(previewUrl.current);
         form.setData('photo', file);
     }
 
@@ -35,6 +68,7 @@ export default function StudioPhotos({ photos, deletable_ids, viewer_id, money }
             preserveScroll: true,
             onSuccess: () => {
                 form.reset();
+                choose(null);
                 if (fileInput.current) fileInput.current.value = '';
             },
         });
@@ -73,18 +107,44 @@ export default function StudioPhotos({ photos, deletable_ids, viewer_id, money }
                                 setDragging(false);
                                 choose(event.dataTransfer.files[0] ?? null);
                             }}
-                            onClick={() => fileInput.current?.click()}
-                            className={`flex min-h-52 cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed px-6 text-center transition ${
+                            onClick={() => {
+                                if (fileInput.current) fileInput.current.value = '';
+                                fileInput.current?.click();
+                            }}
+                            className={`relative flex min-h-52 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-2xl border border-dashed px-6 text-center transition ${
                                 dragging ? 'border-accent bg-accent/5' : 'border-line bg-canvas hover:border-ink/30'
                             }`}
                         >
-                            <UploadCloud className="size-7 text-accent" />
-                            <p className="mt-3 text-sm font-semibold">
-                                {form.data.photo ? form.data.photo.name : 'Drop a photograph here'}
-                            </p>
-                            <p className="mt-1 text-xs text-muted">
-                                JPEG, PNG, WebP, or GIF · longest side 1600px+ · max 20 MB
-                            </p>
+                            {preview ? (
+                                <>
+                                    <img
+                                        src={preview}
+                                        alt="Selected photograph preview"
+                                        className="absolute inset-0 h-full w-full object-contain"
+                                    />
+                                    <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 bg-gradient-to-t from-black/75 to-transparent px-4 pb-3 pt-10">
+                                        <p className="min-w-0">
+                                            <span className="block truncate text-xs font-semibold text-white">
+                                                {form.data.photo?.name}
+                                            </span>
+                                            <span className="mt-0.5 block text-[10px] text-white/70">
+                                                {dimensions
+                                                    ? `${dimensions.width} × ${dimensions.height} · Click or drop to replace`
+                                                    : 'Click or drop to replace'}
+                                            </span>
+                                        </p>
+                                        <UploadCloud className="size-4 shrink-0 text-white" />
+                                    </div>
+                                </>
+                            ) : (
+                                <>
+                                    <UploadCloud className="size-7 text-accent" />
+                                    <p className="mt-3 text-sm font-semibold">Drop a photograph here</p>
+                                    <p className="mt-1 text-xs text-muted">
+                                        JPEG, PNG, WebP, or GIF · longest side {min_upload_side}px+ · max 20 MB
+                                    </p>
+                                </>
+                            )}
                             <input
                                 ref={fileInput}
                                 type="file"
@@ -124,10 +184,16 @@ export default function StudioPhotos({ photos, deletable_ids, viewer_id, money }
                             </Field>
 
                             {form.errors.photo && <p className="text-xs text-red-500">{form.errors.photo}</p>}
+                            {tooSmall && dimensions && (
+                                <p className="text-xs text-red-500">
+                                    This image is {dimensions.width} × {dimensions.height}; the longest side must be at
+                                    least {min_upload_side} pixels.
+                                </p>
+                            )}
 
                             <button
                                 type="submit"
-                                disabled={form.processing || !form.data.photo}
+                                disabled={form.processing || !form.data.photo || tooSmall}
                                 className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-ink px-5 text-sm font-semibold text-canvas transition hover:bg-accent hover:text-accent-ink disabled:opacity-50"
                             >
                                 {form.processing ? (

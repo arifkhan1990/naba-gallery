@@ -110,7 +110,7 @@ export default function ExhibitionShow({
                 <div className="relative overflow-hidden rounded-[2rem] border border-line bg-panel">
                     {cover ? (
                         <img
-                            src={`/media/${cover.storage_path}/large.jpg`}
+                            src={`/images/${cover.storage_path}/large.jpg`}
                             alt=""
                             className="h-[320px] w-full object-cover sm:h-[420px]"
                         />
@@ -368,7 +368,7 @@ export default function ExhibitionShow({
                             >
                                 <Link href={`/photos/${item.photo.slug}`} className="group block bg-panel">
                                     <img
-                                        src={`/media/${item.photo.storage_path}/medium.jpg`}
+                                        src={`/images/${item.photo.storage_path}/medium.jpg`}
                                         alt={item.photo.title}
                                         className="w-full object-cover transition duration-700 group-hover:scale-[1.02]"
                                     />

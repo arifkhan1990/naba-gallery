@@ -40,12 +40,12 @@ pub async fn store(payload: NewUpload<'_>) -> laravel::Result<Photo> {
     let config = laravel::config();
     let quality = config.section::<GalleryQuality>();
 
-    if quality.min_longest_side > 0 && processed.width.max(processed.height) < quality.min_longest_side {
+    if quality.min_upload_longest_side > 0 && processed.width.max(processed.height) < quality.min_upload_longest_side {
         return Err(invalid(
             "photo",
             format!(
-                "Upload a photograph whose longest side is at least {} pixels.",
-                quality.min_longest_side
+                "This photograph is {} × {} pixels. Upload one whose longest side is at least {} pixels.",
+                processed.width, processed.height, quality.min_upload_longest_side
             ),
         ));
     }
@@ -56,12 +56,11 @@ pub async fn store(payload: NewUpload<'_>) -> laravel::Result<Photo> {
     let original = format!("{base}/original.{}", processed.original_extension);
 
     originals.put(&original, bytes).await?;
-    disk.put(&format!("{base}/thumb.jpg"), processed.thumb.as_slice())
-        .await?;
-    disk.put(&format!("{base}/medium.jpg"), processed.medium.as_slice())
-        .await?;
-    disk.put(&format!("{base}/large.jpg"), processed.large.as_slice())
-        .await?;
+
+    for file in &processed.files {
+        disk.put(&format!("{base}/{}", file.name), file.bytes.as_slice())
+            .await?;
+    }
 
     let source_id = laravel::str::uuid().to_string();
     let slug = photo_actions::unique_slug(title, &source_id).await?;

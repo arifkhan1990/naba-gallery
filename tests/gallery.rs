@@ -211,6 +211,35 @@ fn app_with_cdn() -> Application {
         .create()
 }
 
+#[laravel::test]
+async fn public_image_variants_are_cached_without_a_session(app: Application) -> laravel::Result<()> {
+    let disk = storage::fake("public")?;
+    let photo = Photo::factory().create().await?;
+
+    disk.put(
+        &format!("{}/thumb-360.webp", photo.storage_path),
+        b"webp-image-bytes".as_slice(),
+    )
+    .await?;
+    disk.put(
+        &format!("{}/original.jpg", photo.storage_path),
+        b"original-image-bytes".as_slice(),
+    )
+    .await?;
+
+    app.get(format!("/images/{}/thumb-360.webp", photo.storage_path))
+        .await
+        .assert_ok()
+        .assert_header("cache-control", "public, max-age=31536000, immutable")
+        .assert_header_missing("set-cookie");
+
+    app.get(format!("/images/{}/original.jpg", photo.storage_path))
+        .await
+        .assert_status(404);
+
+    Ok(())
+}
+
 #[laravel::test(app = app_with_cdn)]
 async fn media_urls_redirect_to_the_configured_cdn(app: Application) {
     app.get("/media/photos/aa/bb/thumb.jpg")

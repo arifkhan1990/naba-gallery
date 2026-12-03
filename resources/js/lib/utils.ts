@@ -5,7 +5,21 @@ export function cn(...values: Array<string | false | null | undefined>): string 
 }
 
 export function photoAsset(photo: Photo, size: 'thumb' | 'medium' | 'large' = 'thumb'): string {
-    return `/media/${photo.storage_path}/${size}.jpg`;
+    return `/images/${photo.storage_path}/${size}.jpg`;
+}
+
+const webpWidths = {
+    thumb: [360, 480, 720],
+    medium: [720, 1400],
+    large: [1600, 2400],
+} as const;
+
+export function photoWebp(photo: Photo, size: keyof typeof webpWidths, width: number): string {
+    return `/images/${photo.storage_path}/${size}-${width}.webp`;
+}
+
+export function photoWebpSrcSet(photo: Photo, size: keyof typeof webpWidths): string {
+    return webpWidths[size].map((width) => `${photoWebp(photo, size, width)} ${width}w`).join(', ');
 }
 
 export function originalAsset(photo: Photo): string {
@@ -55,6 +69,8 @@ export const photoSources: Array<{ value: PhotoSource; label: string }> = [
     { value: 'cleveland', label: 'Cleveland Museum of Art' },
     { value: 'met', label: 'The Met' },
     { value: 'nasa', label: 'NASA' },
+    { value: 'flickr', label: 'Flickr' },
+    { value: 'mastodon', label: 'Mastodon' },
     { value: 'upload', label: 'Member uploads' },
 ];
 

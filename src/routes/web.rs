@@ -5,14 +5,23 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     about, admin, auctions, auth, bids, collection_photos, collections, exhibition_invitations, exhibition_items,
-    exhibition_members, exhibition_publications, exhibitions, favorites, gallery, media, payments, photo_favorites,
-    photos, seo, studio,
+    exhibition_members, exhibition_publications, exhibitions, favorites, gallery, legal, media, payments,
+    photo_favorites, photos, seo, studio,
 };
 use crate::http::middleware::require_admin;
 
 pub fn routes(route: &mut Router) {
     route.get("/", gallery::index);
     route.get("/about", about::show);
+    route.get("/legal", legal::index);
+    route.get("/terms", legal::terms);
+    route.get("/privacy", legal::privacy);
+    route.get("/acceptable-use", legal::acceptable_use);
+    route.get("/copyright", legal::copyright);
+    route.get("/auction-rules", legal::auction_rules);
+    route.get("/wallet-policy", legal::wallet_policy);
+    route.get("/exhibition-rules", legal::exhibition_rules);
+    route.get("/cookies", legal::cookies);
     route.get("/robots.txt", seo::robots);
     route.get("/sitemap.xml", seo::sitemap);
     route.get("/media/{*path}", media::show);

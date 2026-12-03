@@ -1,5 +1,60 @@
 @import 'tailwindcss';
 
+@font-face {
+    font-family: 'Instrument Sans';
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url('../fonts/instrument-sans-latin-400-normal.woff2') format('woff2');
+    unicode-range:
+        U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F,
+        U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: 'Instrument Sans';
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+    src: url('../fonts/instrument-sans-latin-500-normal.woff2') format('woff2');
+    unicode-range:
+        U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F,
+        U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: 'Instrument Sans';
+    font-style: normal;
+    font-weight: 600;
+    font-display: swap;
+    src: url('../fonts/instrument-sans-latin-600-normal.woff2') format('woff2');
+    unicode-range:
+        U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F,
+        U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: 'Instrument Serif';
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url('../fonts/instrument-serif-latin-400-normal.woff2') format('woff2');
+    unicode-range:
+        U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F,
+        U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: 'Instrument Serif';
+    font-style: italic;
+    font-weight: 400;
+    font-display: swap;
+    src: url('../fonts/instrument-serif-latin-400-italic.woff2') format('woff2');
+    unicode-range:
+        U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F,
+        U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 @source '../js';
 
 @source not '../../src';
@@ -29,9 +84,9 @@
     --surface: #fffdf8;
     --panel: #ece7dc;
     --ink: #17140f;
-    --muted: #6f695e;
+    --muted: #625c52;
     --line: #ded7c8;
-    --accent: #d94f2b;
+    --accent: #c24322;
     --accent-ink: #fff8f4;
     color-scheme: light;
 }
@@ -69,11 +124,9 @@ body {
 
 @keyframes fade-up {
     from {
-        opacity: 0;
         transform: translateY(14px);
     }
     to {
-        opacity: 1;
         transform: translateY(0);
     }
 }
@@ -151,4 +204,164 @@ body {
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
     }
+}
+
+.legal-prose {
+    color: var(--ink);
+    font-size: 0.95rem;
+    line-height: 1.75;
+}
+
+.legal-prose > * + * {
+    margin-top: 1rem;
+}
+
+.legal-prose h1,
+.legal-prose h2 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+    scroll-margin-top: 6rem;
+}
+
+.legal-prose h1 {
+    font-size: clamp(2.6rem, 5vw, 4rem);
+    line-height: 0.98;
+    margin-bottom: 0.75rem;
+}
+
+.legal-prose h1 + p {
+    color: var(--muted);
+    font-size: 0.78rem;
+    line-height: 1.7;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 1.25rem;
+    margin-bottom: 1.5rem;
+}
+
+.legal-prose h2 {
+    font-size: 1.85rem;
+    line-height: 1.1;
+    margin-top: 2.75rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--line);
+}
+
+.legal-prose h3 {
+    font-size: 1.05rem;
+    font-weight: 700;
+    margin-top: 1.9rem;
+    scroll-margin-top: 6rem;
+}
+
+.legal-prose h4 {
+    font-size: 0.95rem;
+    font-weight: 700;
+    margin-top: 1.5rem;
+    scroll-margin-top: 6rem;
+}
+
+.legal-prose p,
+.legal-prose li,
+.legal-prose td {
+    color: var(--muted);
+}
+
+.legal-prose strong {
+    color: var(--ink);
+    font-weight: 650;
+}
+
+.legal-prose a {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--line);
+    text-underline-offset: 4px;
+}
+
+.legal-prose a:hover {
+    color: var(--accent);
+    text-decoration-color: var(--accent);
+}
+
+.legal-prose ul,
+.legal-prose ol {
+    padding-left: 1.35rem;
+}
+
+.legal-prose ul {
+    list-style: disc;
+}
+
+.legal-prose ol {
+    list-style: decimal;
+}
+
+.legal-prose li + li {
+    margin-top: 0.35rem;
+}
+
+.legal-prose li::marker {
+    color: var(--accent);
+}
+
+.legal-prose blockquote {
+    border-left: 2px solid var(--accent);
+    background: var(--panel);
+    padding: 0.9rem 1rem;
+    border-radius: 0 0.75rem 0.75rem 0;
+}
+
+.legal-prose blockquote p {
+    color: var(--ink);
+    margin: 0;
+    font-size: 0.82rem;
+}
+
+.legal-prose code {
+    background: var(--panel);
+    padding: 0.1rem 0.3rem;
+    border-radius: 0.25rem;
+    font-size: 0.85em;
+}
+
+.legal-prose pre {
+    background: var(--panel);
+    padding: 1rem;
+    border-radius: 0.75rem;
+    overflow-x: auto;
+}
+
+.legal-prose pre code {
+    background: transparent;
+    padding: 0;
+}
+
+.legal-prose hr {
+    border: 0;
+    border-top: 1px solid var(--line);
+    margin: 2rem 0;
+}
+
+.legal-prose table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+    display: block;
+    overflow-x: auto;
+}
+
+.legal-prose th {
+    text-align: left;
+    font-weight: 650;
+    color: var(--ink);
+    background: var(--panel);
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--line);
+    white-space: nowrap;
+}
+
+.legal-prose td {
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--line);
+    vertical-align: top;
 }

@@ -4,14 +4,31 @@ import { cn } from '../../lib/utils';
 
 interface Props {
     src: string;
+    srcSet?: string;
+    sizes?: string;
     alt: string;
+    width?: number;
+    height?: number;
     placeholder?: string;
     className?: string;
     imageClassName?: string;
     priority?: boolean;
+    fade?: boolean;
 }
 
-export default function SmartImage({ src, alt, placeholder, className, imageClassName, priority = false }: Props) {
+export default function SmartImage({
+    src,
+    srcSet,
+    sizes,
+    alt,
+    width,
+    height,
+    placeholder,
+    className,
+    imageClassName,
+    priority = false,
+    fade = true,
+}: Props) {
     const [loaded, setLoaded] = useState(false);
     const image = useRef<HTMLImageElement>(null);
 
@@ -21,7 +38,7 @@ export default function SmartImage({ src, alt, placeholder, className, imageClas
         if (image.current?.complete && image.current.naturalWidth > 0) {
             setLoaded(true);
         }
-    }, [src]);
+    }, [src, srcSet]);
 
     return (
         <div className={cn('relative overflow-hidden bg-panel', className)}>
@@ -30,22 +47,31 @@ export default function SmartImage({ src, alt, placeholder, className, imageClas
                     src={placeholder}
                     alt=""
                     aria-hidden
+                    decoding="async"
                     className="absolute inset-0 h-full w-full scale-110 object-cover blur-xl"
                 />
             )}
-            <img
-                ref={image}
-                src={src}
-                alt={alt}
-                loading={priority ? 'eager' : 'lazy'}
-                decoding="async"
-                onLoad={() => setLoaded(true)}
-                className={cn(
-                    'relative h-full w-full object-cover transition duration-700 ease-out',
-                    loaded ? 'scale-100 opacity-100' : 'scale-105 opacity-0',
-                    imageClassName,
-                )}
-            />
+            <picture className="relative block h-full w-full">
+                {srcSet && <source type="image/webp" srcSet={srcSet} sizes={sizes} />}
+                <img
+                    ref={image}
+                    src={src}
+                    alt={alt}
+                    width={width}
+                    height={height}
+                    sizes={sizes}
+                    loading={priority ? 'eager' : 'lazy'}
+                    fetchPriority={priority ? 'high' : 'auto'}
+                    decoding="async"
+                    onLoad={() => setLoaded(true)}
+                    className={cn(
+                        'h-full w-full object-cover',
+                        priority || !fade || loaded ? 'scale-100 opacity-100' : 'scale-105 opacity-0',
+                        fade && !priority && 'transition duration-500 ease-out',
+                        imageClassName,
+                    )}
+                />
+            </picture>
         </div>
     );
 }

@@ -5,6 +5,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
 use crate::actions::{self, ownership, uploads};
+use crate::config::GalleryQuality;
 use crate::models::{Auction, AuctionStatus, OwnershipTransfer, OwnershipTransferKind, Photo, PhotoOwnership, User};
 
 #[laravel::input]
@@ -55,10 +56,12 @@ pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
         })
         .map(|photo| photo.id)
         .collect::<Vec<_>>();
+    let config = laravel::config();
+    let quality = config.section::<GalleryQuality>();
 
     Ok(inertia::render(
         "Studio/Photos",
-        props! { photos, deletable_ids, viewer_id => user.id },
+        props! { photos, deletable_ids, viewer_id => user.id, min_upload_side => quality.min_upload_longest_side },
     ))
 }
 

@@ -9,7 +9,13 @@ import { formatCount, sourceLabel, timeAgo } from '../../../lib/utils';
 
 interface Props {
     imports: Paginator<ImportRun>;
-    sources: Array<{ value: PhotoSource; label: string; url: string; searchable: boolean }>;
+    sources: Array<{
+        value: PhotoSource;
+        label: string;
+        url: string;
+        searchable: boolean;
+        configured: boolean;
+    }>;
 }
 
 export default function AdminImportsIndex({ imports, sources }: Props) {
@@ -62,8 +68,9 @@ export default function AdminImportsIndex({ imports, sources }: Props) {
                                 className="mt-1.5 h-10 w-full rounded-xl border border-white/10 bg-black/20 px-3 text-sm outline-none focus:border-white/25"
                             >
                                 {sources.map((source) => (
-                                    <option key={source.value} value={source.value}>
+                                    <option key={source.value} value={source.value} disabled={!source.configured}>
                                         {source.label}
+                                        {source.configured ? '' : ' (API key required)'}
                                     </option>
                                 ))}
                             </select>

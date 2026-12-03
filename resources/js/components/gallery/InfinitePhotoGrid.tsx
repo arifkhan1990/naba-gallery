@@ -20,7 +20,7 @@ export default function InfinitePhotoGrid({ photos, onOpen }: Props) {
                 </div>
             )}
         >
-            <MasonryGrid photos={photos.data} onOpen={onOpen} />
+            <MasonryGrid photos={photos.data} onOpen={onOpen} priorityCount={0} />
         </InfiniteScroll>
     );
 }

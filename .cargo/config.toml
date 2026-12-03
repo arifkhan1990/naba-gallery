@@ -2,3 +2,7 @@ include = [{ path = "config.local.toml", optional = true }]
 
 [build]
 build-dir = "{cargo-cache-home}/build/laravel-rust"
+
+[env]
+# The compression layer's future is large in unoptimized builds, so the default 2 MiB test stack overflows.
+RUST_MIN_STACK = "8388608"

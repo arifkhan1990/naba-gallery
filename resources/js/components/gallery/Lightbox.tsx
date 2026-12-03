@@ -15,7 +15,16 @@ import {
 } from 'lucide-react';
 
 import type { Photo, SharedProps } from '../../types';
-import { cn, formatCount, orientationLabel, photoAsset, photoDownloadUrl, sourceLabel } from '../../lib/utils';
+import {
+    cn,
+    formatCount,
+    orientationLabel,
+    photoAsset,
+    photoDownloadUrl,
+    photoWebp,
+    photoWebpSrcSet,
+    sourceLabel,
+} from '../../lib/utils';
 import CollectionPicker from './CollectionPicker';
 import FavoriteButton from './FavoriteButton';
 
@@ -66,11 +75,15 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onRemove 
     }, [index, photos.length, onClose, onNavigate]);
 
     useEffect(() => {
-        for (const neighbor of [photos[index - 1], photos[index + 1]]) {
-            if (!neighbor) continue;
-            const image = new Image();
-            image.src = photoAsset(neighbor, 'large');
-        }
+        const neighbor = photos[index + 1];
+
+        if (!neighbor) return;
+
+        const dpr = window.devicePixelRatio || 1;
+        const viewport = window.innerWidth >= 1024 ? window.innerWidth - 320 : window.innerWidth;
+        const width = viewport * dpr >= 2000 ? 2400 : 1600;
+        const image = new Image();
+        image.src = photoWebp(neighbor, 'large', width);
     }, [index, photos]);
 
     async function copyLink() {
@@ -136,15 +149,27 @@ export default function Lightbox({ photos, index, onClose, onNavigate, onRemove 
                         </div>
                     )}
 
-                    <img
-                        src={photoAsset(photo, 'large')}
-                        alt={photo.title}
-                        onLoad={() => setLoaded(true)}
-                        className={cn(
-                            'relative max-h-full max-w-full select-none rounded-lg object-contain shadow-2xl transition duration-500',
-                            loaded ? 'opacity-100' : 'opacity-0',
-                        )}
-                    />
+                    <picture className="contents">
+                        <source
+                            type="image/webp"
+                            srcSet={photoWebpSrcSet(photo, 'large')}
+                            sizes="(min-width: 1024px) calc(100vw - 320px), 100vw"
+                        />
+                        <img
+                            src={photoAsset(photo, 'large')}
+                            alt={photo.title}
+                            width={photo.width}
+                            height={photo.height}
+                            loading="eager"
+                            fetchPriority="high"
+                            decoding="async"
+                            onLoad={() => setLoaded(true)}
+                            className={cn(
+                                'relative max-h-full max-w-full select-none rounded-lg object-contain shadow-2xl transition duration-500',
+                                loaded ? 'opacity-100' : 'opacity-0',
+                            )}
+                        />
+                    </picture>
 
                     {index > 0 && (
                         <button

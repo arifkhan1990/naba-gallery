@@ -62,12 +62,11 @@ pub async fn import_remote(
     let disk = gallery_storage::disk()?;
 
     disk.put(&original, bytes.as_slice()).await?;
-    disk.put(&format!("{base}/thumb.jpg"), processed.thumb.as_slice())
-        .await?;
-    disk.put(&format!("{base}/medium.jpg"), processed.medium.as_slice())
-        .await?;
-    disk.put(&format!("{base}/large.jpg"), processed.large.as_slice())
-        .await?;
+
+    for file in &processed.files {
+        disk.put(&format!("{base}/{}", file.name), file.bytes.as_slice())
+            .await?;
+    }
 
     let slug = unique_slug(&photo.title, &photo.source_id).await?;
     let featured = Photo::query().filter(Photo::featured.eq(true)).count().await? < 3;

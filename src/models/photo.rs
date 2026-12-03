@@ -14,27 +14,33 @@ pub enum PhotoSource {
     Cleveland,
     Met,
     Nasa,
+    Flickr,
+    Mastodon,
     Upload,
 }
 
 impl PhotoSource {
-    pub const ALL: [PhotoSource; 6] = [
+    pub const ALL: [PhotoSource; 8] = [
         PhotoSource::Picsum,
         PhotoSource::Openverse,
         PhotoSource::Wikimedia,
         PhotoSource::Cleveland,
         PhotoSource::Met,
         PhotoSource::Nasa,
+        PhotoSource::Flickr,
+        PhotoSource::Mastodon,
     ];
 
-    /// Sources whose APIs reliably return full-resolution originals.
-    pub const DEFAULT_SYNC: [PhotoSource; 6] = [
+    /// Sources used by the scheduled import unless configured otherwise.
+    pub const DEFAULT_SYNC: [PhotoSource; 8] = [
         PhotoSource::Picsum,
         PhotoSource::Openverse,
         PhotoSource::Wikimedia,
         PhotoSource::Cleveland,
         PhotoSource::Met,
         PhotoSource::Nasa,
+        PhotoSource::Flickr,
+        PhotoSource::Mastodon,
     ];
 
     pub fn slug(self) -> &'static str {
@@ -45,6 +51,8 @@ impl PhotoSource {
             PhotoSource::Cleveland => "cleveland",
             PhotoSource::Met => "met",
             PhotoSource::Nasa => "nasa",
+            PhotoSource::Flickr => "flickr",
+            PhotoSource::Mastodon => "mastodon",
             PhotoSource::Upload => "upload",
         }
     }
@@ -57,6 +65,8 @@ impl PhotoSource {
             PhotoSource::Cleveland => "Cleveland Museum of Art",
             PhotoSource::Met => "The Met",
             PhotoSource::Nasa => "NASA",
+            PhotoSource::Flickr => "Flickr",
+            PhotoSource::Mastodon => "Mastodon",
             PhotoSource::Upload => "Member upload",
         }
     }
@@ -71,6 +81,8 @@ impl PhotoSource {
             "cleveland" => Some(PhotoSource::Cleveland),
             "met" => Some(PhotoSource::Met),
             "nasa" => Some(PhotoSource::Nasa),
+            "flickr" => Some(PhotoSource::Flickr),
+            "mastodon" => Some(PhotoSource::Mastodon),
             "upload" => Some(PhotoSource::Upload),
             _ => None,
         }
@@ -84,6 +96,8 @@ impl PhotoSource {
             PhotoSource::Cleveland => "https://www.clevelandart.org/open-access",
             PhotoSource::Met => "https://www.metmuseum.org/art/collection",
             PhotoSource::Nasa => "https://images.nasa.gov",
+            PhotoSource::Flickr => "https://www.flickr.com",
+            PhotoSource::Mastodon => "https://joinmastodon.org",
             PhotoSource::Upload => "/studio/photos",
         }
     }
@@ -96,6 +110,8 @@ impl PhotoSource {
             PhotoSource::Cleveland => "CC0",
             PhotoSource::Met => "CC0",
             PhotoSource::Nasa => "NASA media guidelines",
+            PhotoSource::Flickr => "Creative Commons",
+            PhotoSource::Mastodon => "CC / Public domain",
             PhotoSource::Upload => "All rights reserved",
         }
     }
@@ -110,6 +126,8 @@ impl PhotoSource {
             PhotoSource::Cleveland => "Open-access highlights from the Cleveland Museum of Art's CC0 collection.",
             PhotoSource::Met => "Public-domain artworks from The Metropolitan Museum of Art's open access collection.",
             PhotoSource::Nasa => "Space and Earth imagery from NASA's public image library.",
+            PhotoSource::Flickr => "CC-licensed photography shared by the Flickr community.",
+            PhotoSource::Mastodon => "Openly licensed photographs from Mastodon's federated network.",
             PhotoSource::Upload => "A photograph uploaded and owned by a Naba Gallery member.",
         }
     }

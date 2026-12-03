@@ -74,7 +74,7 @@ AWS_DEFAULT_REGION=eu-central-1
 AWS_BUCKET=naba-gallery
 ```
 
-`GALLERY_CDN_URL` is optional. When it is set, `/media/...` requests redirect to it. Without a CDN, the app streams files from S3 itself, so a public bucket or CDN is recommended for production traffic.
+`GALLERY_CDN_URL` is optional. When it is set, public `/images/...` requests redirect to it. Without a CDN, the app streams files from S3 itself, so a public bucket or CDN is recommended for production traffic.
 
 Copy images that already exist on the local public disk to the new gallery disk:
 
@@ -84,6 +84,14 @@ docker compose --env-file .env.production run --rm app gallery:storage:sync
 
 New imports write directly to the configured disk. The `gallery_storage` volume is only used when `GALLERY_DISK=public`.
 
+Existing archives also need their responsive WebP variants once. The command is idempotent and can be rerun after a rollback:
+
+```sh
+docker compose --env-file .env.production run --rm app gallery:images:optimize
+```
+
+Run it before switching traffic to a release that uses the new responsive image URLs. New imports and uploads generate the variants automatically.
+
 ## 5. Scheduled imports
 
 The scheduler runs `SyncGallery` every 30 minutes:
@@ -92,18 +100,22 @@ The scheduler runs `SyncGallery` every 30 minutes:
 GALLERY_AUTO_IMPORT=true
 GALLERY_AUTO_IMPORT_COUNT=40
 GALLERY_MAX_PHOTOS=2500
-GALLERY_SYNC_SOURCES=picsum,openverse,wikimedia,cleveland,met,nasa
+GALLERY_SYNC_SOURCES=picsum,openverse,wikimedia,cleveland,met,nasa,flickr,mastodon
 GALLERY_SYNC_QUERIES=
 GALLERY_SYNC_QUERY=
+GALLERY_FLICKR_KEY=
+GALLERY_MASTODON_INSTANCE=mastodon.social
 GALLERY_MIN_LONGEST_SIDE=1600
+GALLERY_MIN_UPLOAD_LONGEST_SIDE=1200
 ```
 
 - `GALLERY_AUTO_IMPORT_COUNT` is split across the configured sources.
 - `GALLERY_MAX_PHOTOS` stops the importer once the archive is that large.
-- `GALLERY_SYNC_SOURCES` accepts `picsum`, `openverse`, `wikimedia`, `cleveland`, `met`, and `nasa`.
-- Subjects come from the built-in per-source pools in `src/services/subjects.rs` (Openverse: the full category list, Wikimedia: featured-picture subjects, the museums: catalogue subjects, NASA: space), rotated by least-used subject.
+- `GALLERY_SYNC_SOURCES` accepts `picsum`, `openverse`, `wikimedia`, `cleveland`, `met`, `nasa`, `flickr`, and `mastodon`.
+- Subjects come from the built-in per-source pools in `src/services/subjects.rs` (Openverse/Flickr: the full category list, Wikimedia: featured-picture subjects, the museums: catalogue subjects, NASA: space, Mastodon: open-license hashtags), rotated by least-used subject.
 - `GALLERY_SYNC_QUERIES` replaces every pool with one comma-separated list; `GALLERY_SYNC_QUERY` replaces the rotation with one fixed subject.
-- Images below `GALLERY_MIN_LONGEST_SIDE` are skipped, and duplicates are skipped by remote ID and checksum.
+- `GALLERY_FLICKR_KEY` is a free Flickr API key. Without it, the scheduled sync skips Flickr.
+- Images below `GALLERY_MIN_LONGEST_SIDE` are skipped, and duplicates are skipped by remote ID and checksum. Member uploads use `GALLERY_MIN_UPLOAD_LONGEST_SIDE` (default `1200`).
 
 Run it manually once:
 
@@ -120,7 +132,11 @@ git pull
 docker compose --env-file .env.production up -d --build
 ```
 
-The `migrate` service runs before the new app containers become healthy. Queue workers are replaced with the new image as well, so in-flight work is retried.
+The `migrate` service runs before the new app containers become healthy. Queue workers are replaced with the new image as well, so in-flight work is retried. If the release adds new image variants, run the one-time backfill after migrations:
+
+```sh
+docker compose --env-file .env.production run --rm app gallery:images:optimize
+```
 
 ## 7. CI/CD
 
@@ -168,6 +184,9 @@ The workflow publishes `ghcr.io/arifkhan1990/naba-gallery:<commit-sha>` and atta
 ```sh
 # Import 40 photographs manually
 docker compose --env-file .env.production run --rm app gallery:import --count 40
+
+# Generate missing responsive WebP variants (idempotent)
+docker compose --env-file .env.production run --rm app gallery:images:optimize
 
 # List scheduled tasks
 docker compose --env-file .env.production run --rm app schedule:list

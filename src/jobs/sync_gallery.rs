@@ -3,7 +3,7 @@ use laravel::model::create;
 use laravel::queue::{Queueable, job};
 use laravel::time::ToSpan;
 
-use crate::config::GalleryAutomation;
+use crate::config::{GalleryAutomation, GallerySources};
 use crate::jobs::ImportPhotos;
 use crate::models::{ImportRun, ImportStatus, Photo, PhotoSource};
 
@@ -36,7 +36,12 @@ async fn sync() -> laravel::Result<()> {
     }
 
     let total = settings.auto_import_count.clamp(1, 200).min(remaining as i32);
-    let sources = settings.sources();
+    let source_settings = config.section::<GallerySources>();
+    let sources = settings
+        .sources()
+        .into_iter()
+        .filter(|source| source_settings.is_configured(*source))
+        .collect::<Vec<_>>();
     let counts = distribute(total, sources.len());
 
     for (source, count) in sources.into_iter().zip(counts) {

@@ -1,8 +1,10 @@
 use laravel::foundation::ApplicationBuilder;
 use laravel::head::{Head, OgType, Robots, TwitterCard};
+use laravel::http::layer;
 use laravel::{Application, inertia, model};
+use tower_http::compression::CompressionLayer;
 
-use crate::http::middleware::{HandleInertiaRequests, example_middleware};
+use crate::http::middleware::{HandleInertiaRequests, cache_public_assets, example_middleware};
 use crate::models::User;
 use crate::routes;
 
@@ -29,12 +31,15 @@ pub fn configure() -> ApplicationBuilder {
             routing
                 .web(routes::web::routes)
                 .api(routes::api::routes)
+                .routes(routes::images::routes)
                 .channels(routes::channels::routes)
                 .health("/up");
         })
         .with_middleware(|middleware, _| {
             middleware
                 .trust_proxies(["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.1/32"])
+                .append(layer(CompressionLayer::new()))
+                .append(cache_public_assets)
                 .web(|web| {
                     web.append(inertia::middleware(HandleInertiaRequests))
                         .append(example_middleware);

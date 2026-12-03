@@ -1,10 +1,13 @@
 use laravel::db::{self, Builder};
-use laravel::head::{self, Head};
+use laravel::head::schema::Thing;
+use laravel::head::{self, Head, Link, OgImage, TwitterImage};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
+use laravel::url;
 use serde::Serialize;
 
 use crate::models::{Collection, ColorFamily, Favorite, Orientation, Photo, PhotoSource, Tag};
+use crate::services::storage as gallery_storage;
 
 #[laravel::query]
 #[derive(Clone, Default, Serialize)]
@@ -38,12 +41,6 @@ struct TagChip {
 }
 
 pub async fn index(Query(filters): Query<Filters>) -> laravel::Result<Page> {
-    head::merge(
-        Head::new()
-            .title("Explore")
-            .description("A living archive of remarkable photographs, imported from the open web."),
-    );
-
     let stats = Stats {
         photos: Photo::query().count().await?,
         tags: Tag::query().count().await?,
@@ -73,6 +70,8 @@ pub async fn index(Query(filters): Query<Filters>) -> laravel::Result<Page> {
         .get()
         .await?;
 
+    head::merge(explore_head(&featured));
+
     let scroll_filters = filters.clone();
 
     Ok(inertia::render(
@@ -93,6 +92,44 @@ pub async fn index(Query(filters): Query<Filters>) -> laravel::Result<Page> {
             }),
         },
     ))
+}
+
+fn explore_head(featured: &[Photo]) -> Head {
+    let mut head = Head::new()
+        .title("Explore")
+        .description("A living archive of remarkable photographs, imported from the open web.")
+        .schema(
+            Thing::new("WebSite")
+                .set("name", "Naba Gallery")
+                .set("url", url::to("/"))
+                .set(
+                    "potentialAction",
+                    Thing::new("SearchAction")
+                        .set("target", format!("{}/?search={{search_term_string}}", url::to("/")))
+                        .set("query-input", "required name=search_term_string"),
+                ),
+        );
+
+    if let Some(hero) = featured.first() {
+        let fallback = gallery_storage::public_image_url(&hero.storage_path, "large.jpg");
+        let small = gallery_storage::public_image_url(&hero.storage_path, "medium-720.webp");
+        let large = gallery_storage::public_image_url(&hero.storage_path, "medium-1400.webp");
+
+        head = head
+            .og_image(OgImage::new(url::to(&fallback)).alt(&hero.title))
+            .twitter_image(TwitterImage::new(url::to(&fallback)).alt(&hero.title))
+            .link(
+                Link::new("preload", &small)
+                    .attr("as", "image")
+                    .attr("type", "image/webp")
+                    .attr("imagesrcset", format!("{small} 720w, {large} 1400w"))
+                    .attr("imagesizes", "(min-width: 1024px) 500px")
+                    .attr("media", "(min-width: 1024px)")
+                    .attr("fetchpriority", "high"),
+            );
+    }
+
+    head
 }
 
 fn apply_filters(mut query: Builder<Photo>, filters: &Filters) -> Builder<Photo> {

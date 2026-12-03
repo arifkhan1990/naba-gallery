@@ -5,6 +5,7 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde::Serialize;
 
+use crate::config::GallerySources;
 use crate::jobs::ImportPhotos;
 use crate::models::{ImportRun, ImportStatus, Photo, PhotoSource};
 
@@ -14,6 +15,7 @@ struct SourceOption {
     label: &'static str,
     url: &'static str,
     searchable: bool,
+    configured: bool,
 }
 
 pub async fn index() -> laravel::Result<Page> {
@@ -23,11 +25,14 @@ pub async fn index() -> laravel::Result<Page> {
         .order_by(ImportRun::created_at.desc())
         .paginate(15)
         .await?;
+    let config = laravel::config();
+    let source_settings = config.section::<GallerySources>();
     let sources = PhotoSource::ALL.map(|source| SourceOption {
         value: source,
         label: source.label(),
         url: source.homepage(),
         searchable: source.is_searchable(),
+        configured: source_settings.is_configured(source),
     });
 
     Ok(inertia::render("Admin/Imports/Index", props! { imports, sources }))

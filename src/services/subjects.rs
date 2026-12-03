@@ -4,6 +4,49 @@
 //! each kind of source gets its own pool. Queries are short on purpose: search APIs match a few
 //! keywords far better than a full category name.
 
+/// Flickr: photographic subjects that match how Flickr members tag their work.
+pub const FLICKR_SUBJECTS: &[&str] = &[
+    "landscape",
+    "portrait",
+    "street photography",
+    "wildlife",
+    "architecture",
+    "nature",
+    "mountains",
+    "forest",
+    "ocean",
+    "cityscape",
+    "travel",
+    "documentary",
+    "black and white",
+    "macro",
+    "flowers",
+    "birds",
+    "sunset",
+    "night sky",
+    "people",
+    "culture",
+    "market",
+    "festival",
+    "train",
+    "harbor",
+    "desert",
+    "waterfall",
+    "glacier",
+    "volcano",
+];
+
+/// Mastodon: hashtags that signal openly licensed media.
+pub const SOCIAL_SUBJECTS: &[&str] = &[
+    "ccbysa",
+    "ccby",
+    "publicdomain",
+    "cc0",
+    "ccbyncsa",
+    "ccbync",
+    "creativecommons",
+];
+
 /// Openverse: general photography across every category in the archive's editorial list.
 pub const PHOTO_SUBJECTS: &[&str] = &[
     // Technology, AI & digital

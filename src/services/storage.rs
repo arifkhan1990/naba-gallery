@@ -26,3 +26,7 @@ pub fn cdn_base() -> Option<String> {
 pub fn media_url(storage_path: &str, file: &str) -> String {
     format!("/media/{storage_path}/{file}")
 }
+
+pub fn public_image_url(storage_path: &str, file: &str) -> String {
+    format!("/images/{storage_path}/{file}")
+}

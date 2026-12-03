@@ -1,19 +1,23 @@
 use laravel::auth::Auth;
 use laravel::head::{self, Head, Robots};
 use laravel::inertia::{self, Inertia, Page, props};
-use laravel::model::update;
+use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::validation::{ValidRequest, invalid};
 
 use crate::http::handlers::studio;
-use crate::models::{OtpChannel, User};
+use crate::models::{OtpChannel, TermsAcceptance, User};
 use crate::services::otp;
+
+const TERMS_VERSION: &str = "1.0";
 
 #[laravel::input]
 #[validate(anyone)]
 pub struct SendCode {
     #[validate(required, min_length(3), max_length(255))]
     pub identifier: String,
+    #[validate(accepted)]
+    pub accepted_terms: bool,
 }
 
 #[laravel::input]
@@ -48,6 +52,7 @@ pub async fn send_code(session: Session, input: ValidRequest<SendCode>) -> larav
             OtpChannel::Sms => "sms",
         },
     );
+    session.put("otp.accepted_terms", input.accepted_terms);
 
     inertia::flash("toast", format!("We sent a six-digit code to {}.", identifier.label()))?;
 
@@ -75,20 +80,31 @@ pub async fn verify(auth: Auth<User>, session: Session, input: ValidRequest<Veri
         invalid!(code => "Request a new sign-in code.");
     };
 
+    if !session.get::<bool>("otp.accepted_terms").unwrap_or(false) {
+        invalid!(code => "Please accept the Terms of Service to continue.");
+    }
+
     let ip = input.request().ip().to_string();
     otp::verify_code(&identifier, &input.code, Some(&ip)).await?;
 
-    let user = otp::find_or_create_user(&identifier, input.name.as_deref()).await?;
+    let mut user = otp::find_or_create_user(&identifier, input.name.as_deref()).await?;
     otp::ensure_wallet(&user).await?;
 
     if let Some(visitor) = session.get::<String>("visitor_id") {
         otp::claim_visitor_data(&user, &visitor).await?;
     }
 
-    let mut user = user;
-    user.last_login_at = Some(laravel::now().timestamp());
+    let now = laravel::now().timestamp();
     update!(user {
-        last_login_at: user.last_login_at
+        last_login_at: Some(now)
+    })
+    .await?;
+
+    create!(TermsAcceptance {
+        user_id: user.id,
+        terms_version: TERMS_VERSION,
+        accepted_at: now,
+        ip_address: Some(ip.clone()),
     })
     .await?;
 
@@ -96,6 +112,7 @@ pub async fn verify(auth: Auth<User>, session: Session, input: ValidRequest<Veri
 
     session.forget("otp.identifier");
     session.forget("otp.channel");
+    session.forget("otp.accepted_terms");
 
     inertia::flash("toast", format!("Signed in as {}.", user.name))?;
 

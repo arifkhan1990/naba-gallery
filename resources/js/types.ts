@@ -1,4 +1,13 @@
-export type PhotoSource = 'picsum' | 'openverse' | 'wikimedia' | 'cleveland' | 'met' | 'nasa' | 'upload';
+export type PhotoSource =
+    | 'picsum'
+    | 'openverse'
+    | 'wikimedia'
+    | 'cleveland'
+    | 'met'
+    | 'nasa'
+    | 'flickr'
+    | 'mastodon'
+    | 'upload';
 export type Orientation = 'landscape' | 'portrait' | 'square';
 export type ColorFamily = 'neutral' | 'red' | 'orange' | 'yellow' | 'green' | 'teal' | 'blue' | 'purple' | 'pink';
 

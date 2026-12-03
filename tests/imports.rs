@@ -28,6 +28,12 @@ async fn queued_picsum_import() -> laravel::Result<ImportRun> {
     queued_import(PhotoSource::Picsum, None).await
 }
 
+fn app_with_flickr() -> Application {
+    app::testing::configure()
+        .with_env("GALLERY_FLICKR_KEY", "test-key")
+        .create()
+}
+
 async fn queued_import(source: PhotoSource, query: Option<&str>) -> laravel::Result<ImportRun> {
     create!(ImportRun {
         source,
@@ -83,7 +89,19 @@ async fn a_picsum_import_downloads_and_processes_an_image(app: Application) -> l
     assert_eq!(photo.author, "Test Author");
     assert!(photo.placeholder.starts_with("data:image/jpeg;base64,"));
 
-    for name in ["original.png", "thumb.jpg", "medium.jpg", "large.jpg"] {
+    for name in [
+        "original.png",
+        "thumb.jpg",
+        "medium.jpg",
+        "large.jpg",
+        "thumb-360.webp",
+        "thumb-480.webp",
+        "thumb-720.webp",
+        "medium-720.webp",
+        "medium-1400.webp",
+        "large-1600.webp",
+        "large-2400.webp",
+    ] {
         disk.assert_exists(&format!("{}/{name}", photo.storage_path)).await;
     }
 
@@ -589,6 +607,110 @@ async fn low_resolution_images_are_skipped(app: Application) -> laravel::Result<
     assert_eq!(run.imported_count, 0);
     assert_eq!(run.skipped_count, 1);
     app.assert_database_count("photos", 0).await;
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_flickr)]
+async fn a_flickr_import_keeps_the_cc_license(_app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("public")?;
+    let image = sample_png();
+    let _http = client::fake()
+        .with(
+            "api.flickr.com/services/rest*",
+            json!({
+                "photos": {
+                    "photo": [{
+                        "id": "123456",
+                        "owner": "98765@N00",
+                        "title": "Test Flickr photo",
+                        "ownername": "Flickr Author",
+                        "description": { "_content": "A <b>test</b> Flickr photo." },
+                        "license": 4,
+                        "url_o": "https://live.staticflickr.com/65535/123456_abcdef_o.jpg",
+                        "url_k": "https://live.staticflickr.com/65535/123456_abcdef_k.jpg",
+                        "url_h": "https://live.staticflickr.com/65535/123456_abcdef_h.jpg",
+                        "url_b": "https://live.staticflickr.com/65535/123456_abcdef_b.jpg",
+                        "o_width": "3000",
+                        "o_height": "2000",
+                        "tags": "mountains landscape"
+                    }]
+                },
+                "stat": "ok"
+            }),
+        )
+        .with(
+            "live.staticflickr.com/*",
+            client::response().header("content-type", "image/png").body(image),
+        );
+
+    let run = queued_import(PhotoSource::Flickr, Some("landscape")).await?;
+    ImportPhotos { import_run_id: run.id }.dispatch_sync().await?;
+
+    let photo = Photo::first_where(Photo::source_id.eq("123456"))
+        .await?
+        .expect("the Flickr photo should be stored");
+
+    assert_eq!(photo.source, PhotoSource::Flickr);
+    assert_eq!(photo.author, "Flickr Author");
+    assert_eq!(photo.license, "CC BY");
+    assert_eq!(photo.description.as_deref(), Some("A test Flickr photo."));
+    assert_eq!(
+        photo.source_url.as_deref(),
+        Some("https://www.flickr.com/photos/98765@N00/123456")
+    );
+    assert_eq!(photo.tags().count().await?, 3);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_mastodon_import_keeps_the_status_credit(_app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("public")?;
+    let image = sample_png();
+    let _http = client::fake()
+        .with(
+            "mastodon.social/api/v1/timelines/tag/*",
+            json!([{
+                "id": "117720437201427455",
+                "url": "https://mastodon.social/@tester/117720437201427455",
+                "content": "<p>A <b>test</b> photograph.</p>",
+                "account": {
+                    "display_name": "Test Photographer",
+                    "acct": "tester@mastodon.social",
+                    "url": "https://mastodon.social/@tester"
+                },
+                "tags": [{ "name": "ccbysa" }, { "name": "photography" }],
+                "media_attachments": [{
+                    "type": "image",
+                    "url": "https://files.mastodon.social/media_attachments/files/test/original.jpg",
+                    "description": "A test image",
+                    "meta": { "original": { "width": 2400, "height": 1600 } }
+                }]
+            }]),
+        )
+        .with(
+            "files.mastodon.social/*",
+            client::response().header("content-type", "image/png").body(image),
+        );
+
+    let run = queued_import(PhotoSource::Mastodon, Some("ccbysa")).await?;
+    ImportPhotos { import_run_id: run.id }.dispatch_sync().await?;
+
+    let photo = Photo::first_where(Photo::source_id.eq("117720437201427455-0"))
+        .await?
+        .expect("the Mastodon photo should be stored");
+
+    assert_eq!(photo.source, PhotoSource::Mastodon);
+    assert_eq!(photo.author, "Test Photographer");
+    assert_eq!(photo.license, "CC BY-SA");
+    assert_eq!(photo.title, "A test image");
+    assert_eq!(photo.description.as_deref(), Some("A test photograph."));
+    assert_eq!(
+        photo.source_url.as_deref(),
+        Some("https://mastodon.social/@tester/117720437201427455")
+    );
+    assert_eq!(photo.tags().count().await?, 3);
 
     Ok(())
 }

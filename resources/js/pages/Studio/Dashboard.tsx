@@ -208,7 +208,7 @@ export default function StudioDashboard({ stats, wallet, photos, auctions, invit
                                         className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3 transition hover:border-ink/30"
                                     >
                                         <img
-                                            src={`/media/${auction.storage_path}/thumb.jpg`}
+                                            src={`/images/${auction.storage_path}/thumb.jpg`}
                                             alt={auction.title}
                                             className="size-12 rounded-xl object-cover"
                                         />

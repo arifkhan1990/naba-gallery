@@ -1,7 +1,9 @@
 use laravel::auth::Auth;
-use laravel::head::{self, Head, OgImage};
+use laravel::head::schema::Thing;
+use laravel::head::{self, Head, OgImage, OgType, TwitterImage};
 use laravel::inertia::{self, Page, props};
 use laravel::storage::FileResponse;
+use laravel::url;
 
 use crate::actions;
 use crate::models::{Auction, AuctionStatus, Photo, PhotoEvent, PhotoOwnership, User};
@@ -45,7 +47,35 @@ pub async fn show(photo: Photo, auth: Auth<User>) -> laravel::Result<Page> {
         Head::new()
             .title(&photo.title)
             .description(&description)
-            .og_image(OgImage::new(gallery_storage::media_url(&photo.storage_path, "large.jpg")).alt(&photo.title)),
+            .og_type(OgType::Article)
+            .og_image(
+                OgImage::new(url::to(&gallery_storage::public_image_url(
+                    &photo.storage_path,
+                    "large.jpg",
+                )))
+                .alt(&photo.title),
+            )
+            .twitter_image(
+                TwitterImage::new(url::to(&gallery_storage::public_image_url(
+                    &photo.storage_path,
+                    "large.jpg",
+                )))
+                .alt(&photo.title),
+            )
+            .schema(
+                Thing::new("ImageObject")
+                    .set("name", &photo.title)
+                    .set("description", &description)
+                    .set(
+                        "contentUrl",
+                        url::to(&gallery_storage::public_image_url(&photo.storage_path, "large.jpg")),
+                    )
+                    .set(
+                        "thumbnailUrl",
+                        url::to(&gallery_storage::public_image_url(&photo.storage_path, "thumb.jpg")),
+                    )
+                    .set("author", Thing::new("Person").set("name", &photo.author)),
+            ),
     );
 
     let related = related_photos(&photo).await?;

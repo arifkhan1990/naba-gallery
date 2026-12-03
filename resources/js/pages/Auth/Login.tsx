@@ -4,7 +4,7 @@ import { ArrowRight, KeyRound, Loader2, Mail, ShieldCheck, Smartphone } from 'lu
 import Layout from '../../components/Layout';
 
 export default function Login() {
-    const form = useForm({ identifier: '' });
+    const form = useForm({ identifier: '', accepted_terms: false });
 
     function submit(event: React.FormEvent) {
         event.preventDefault();
@@ -71,9 +71,46 @@ export default function Login() {
                             )}
                         </div>
 
+                        <label className="flex items-start gap-2.5 rounded-xl border border-line bg-canvas/60 p-3">
+                            <input
+                                type="checkbox"
+                                checked={form.data.accepted_terms}
+                                onChange={(event) => form.setData('accepted_terms', event.target.checked)}
+                                aria-required="true"
+                                className="mt-0.5 size-4 shrink-0 accent-[var(--accent)]"
+                            />
+                            <span className="text-[11px] leading-relaxed text-muted">
+                                I am 18 or older and I agree to the{' '}
+                                <Link
+                                    href="/terms"
+                                    className="font-medium text-ink underline decoration-line underline-offset-4"
+                                >
+                                    Terms of Service
+                                </Link>
+                                ,{' '}
+                                <Link
+                                    href="/privacy"
+                                    className="font-medium text-ink underline decoration-line underline-offset-4"
+                                >
+                                    Privacy Policy
+                                </Link>
+                                , and{' '}
+                                <Link
+                                    href="/acceptable-use"
+                                    className="font-medium text-ink underline decoration-line underline-offset-4"
+                                >
+                                    Acceptable Use Policy
+                                </Link>
+                                .
+                            </span>
+                        </label>
+                        {form.errors.accepted_terms && (
+                            <p className="text-xs text-red-500">{form.errors.accepted_terms}</p>
+                        )}
+
                         <button
                             type="submit"
-                            disabled={form.processing}
+                            disabled={form.processing || !form.data.accepted_terms}
                             className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-ink px-5 text-sm font-semibold text-canvas transition hover:bg-accent hover:text-accent-ink disabled:opacity-50"
                         >
                             {form.processing ? <Loader2 className="size-4 animate-spin" /> : null}
@@ -83,8 +120,7 @@ export default function Login() {
                     </form>
 
                     <p className="mt-6 text-center text-[11px] leading-relaxed text-muted">
-                        By continuing you agree to exhibit and trade photographs responsibly. Original authorship never
-                        changes hands.
+                        Original authorship never changes hands. Ownership can transfer; copyright does not.
                     </p>
 
                     <div className="mt-6 border-t border-line pt-4 text-center text-[11px] text-muted">

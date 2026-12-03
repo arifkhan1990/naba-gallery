@@ -12,6 +12,7 @@ pub mod exhibition_publications;
 pub mod exhibitions;
 pub mod favorites;
 pub mod gallery;
+pub mod legal;
 pub mod media;
 pub mod payments;
 pub mod photo_favorites;

@@ -2,7 +2,7 @@ use laravel::mail::{self, Message};
 use laravel::sms;
 use laravel::testing::prelude::*;
 
-use app::models::{Collection, Favorite, Photo, User, Wallet};
+use app::models::{Collection, Favorite, Photo, TermsAcceptance, User, Wallet};
 
 fn six_digit_code(text: &str) -> String {
     let bytes = text.as_bytes();
@@ -20,7 +20,10 @@ fn six_digit_code(text: &str) -> String {
 async fn a_new_user_can_sign_in_with_an_email_code(app: Application) -> laravel::Result<()> {
     let mail = mail::fake();
 
-    let sent = app.post("/login").form([("identifier", "Collector@Example.com")]).await;
+    let sent = app
+        .post("/login")
+        .form([("identifier", "Collector@Example.com"), ("accepted_terms", "1")])
+        .await;
     sent.assert_redirect_to("/login/verify");
     mail.assert_sent_times::<Message>(1);
 
@@ -43,6 +46,11 @@ async fn a_new_user_can_sign_in_with_an_email_code(app: Application) -> laravel:
     assert!(user.email_verified_at.is_some());
     assert!(Wallet::query().filter(Wallet::user_id.eq(user.id)).exists().await?);
 
+    let acceptance = TermsAcceptance::first_where(TermsAcceptance::user_id.eq(user.id))
+        .await?
+        .expect("the sign-in records acceptance of the terms");
+    assert_eq!(acceptance.terms_version, "1.0");
+
     app.get("/studio")
         .with_cookies_from(&verified)
         .await
@@ -57,7 +65,10 @@ async fn a_new_user_can_sign_in_with_an_email_code(app: Application) -> laravel:
 async fn a_user_can_sign_in_with_a_phone_code(app: Application) -> laravel::Result<()> {
     let sms = sms::fake();
 
-    let sent = app.post("/login").form([("identifier", "01712 345678")]).await;
+    let sent = app
+        .post("/login")
+        .form([("identifier", "01712 345678"), ("accepted_terms", "1")])
+        .await;
     sent.assert_redirect_to("/login/verify");
     sms.assert_sent_times(1);
 
@@ -85,13 +96,30 @@ async fn a_user_can_sign_in_with_a_phone_code(app: Application) -> laravel::Resu
 async fn a_wrong_email_code_is_rejected(app: Application) -> laravel::Result<()> {
     let _mail = mail::fake();
 
-    let sent = app.post("/login").form([("identifier", "wrong@example.com")]).await;
+    let sent = app
+        .post("/login")
+        .form([("identifier", "wrong@example.com"), ("accepted_terms", "1")])
+        .await;
 
     app.post("/login/verify")
         .with_cookies_from(&sent)
         .form([("code", "000000")])
         .await
         .assert_invalid(&["code"]);
+
+    app.assert_database_count("users", 0).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn signing_in_requires_accepting_the_terms(app: Application) -> laravel::Result<()> {
+    let _mail = mail::fake();
+
+    app.post("/login")
+        .form([("identifier", "no-terms@example.com")])
+        .await
+        .assert_invalid(&["accepted_terms"]);
 
     app.assert_database_count("users", 0).await;
 
@@ -113,7 +141,7 @@ async fn signing_in_claims_guest_favorites_and_collections(app: Application) -> 
     let sent = app
         .post("/login")
         .with_cookies_from(&collection)
-        .form([("identifier", "claimer@example.com")])
+        .form([("identifier", "claimer@example.com"), ("accepted_terms", "1")])
         .await;
     let email = mail.sent::<Message>().remove(0);
     let code = six_digit_code(email.text().expect("text body"));

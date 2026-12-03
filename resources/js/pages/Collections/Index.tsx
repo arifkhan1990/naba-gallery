@@ -197,7 +197,7 @@ function CollectionCover({ covers, name }: { covers: string[]; name: string }) {
         <div className="grid aspect-[4/3] grid-cols-2 gap-0.5 bg-panel">
             {images.length === 1 ? (
                 <img
-                    src={`/media/${images[0]}/medium.jpg`}
+                    src={`/images/${images[0]}/medium.jpg`}
                     alt={name}
                     className="col-span-2 row-span-2 h-full w-full object-cover transition duration-700 group-hover:scale-[1.02]"
                 />
@@ -205,7 +205,7 @@ function CollectionCover({ covers, name }: { covers: string[]; name: string }) {
                 images.map((cover, index) => (
                     <img
                         key={`${cover}-${index}`}
-                        src={`/media/${cover}/thumb.jpg`}
+                        src={`/images/${cover}/thumb.jpg`}
                         alt=""
                         className={`h-full w-full object-cover transition duration-700 group-hover:scale-[1.02] ${
                             images.length === 3 && index === 0 ? 'row-span-2' : ''

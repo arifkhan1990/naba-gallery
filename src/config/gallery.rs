@@ -27,7 +27,10 @@ pub struct GalleryAutomation {
     #[env("GALLERY_MAX_PHOTOS", default = 2500)]
     pub max_photos: i64,
     /// Comma-separated sources used by the scheduled import.
-    #[env("GALLERY_SYNC_SOURCES", default = "picsum,openverse,wikimedia,cleveland,met,nasa")]
+    #[env(
+        "GALLERY_SYNC_SOURCES",
+        default = "picsum,openverse,wikimedia,cleveland,met,nasa,flickr,mastodon"
+    )]
     pub sync_sources: String,
     /// Replaces the built-in per-source search subjects when not empty.
     #[env("GALLERY_SYNC_QUERIES", default = "")]
@@ -86,9 +89,11 @@ impl GalleryAutomation {
 
         let defaults = match source {
             PhotoSource::Openverse => subjects::PHOTO_SUBJECTS,
+            PhotoSource::Flickr => subjects::FLICKR_SUBJECTS,
             PhotoSource::Wikimedia => subjects::COMMONS_SUBJECTS,
             PhotoSource::Met | PhotoSource::Cleveland => subjects::COLLECTION_SUBJECTS,
             PhotoSource::Nasa => subjects::SPACE_SUBJECTS,
+            PhotoSource::Mastodon => subjects::SOCIAL_SUBJECTS,
             PhotoSource::Picsum | PhotoSource::Upload => return Vec::new(),
         };
 
@@ -106,8 +111,48 @@ impl GalleryAutomation {
 }
 
 #[derive(Debug, Clone, Section)]
+pub struct GallerySources {
+    /// Flickr API key from https://www.flickr.com/services/apps/create/.
+    #[env("GALLERY_FLICKR_KEY")]
+    pub flickr_key: Option<String>,
+    /// Mastodon instance used for public hashtag timelines.
+    #[env("GALLERY_MASTODON_INSTANCE", default = "mastodon.social")]
+    pub mastodon_instance: String,
+}
+
+impl GallerySources {
+    pub fn flickr_enabled(&self) -> bool {
+        self.flickr_key.as_deref().is_some_and(|key| !key.trim().is_empty())
+    }
+
+    pub fn is_configured(&self, source: PhotoSource) -> bool {
+        match source {
+            PhotoSource::Flickr => self.flickr_enabled(),
+            _ => true,
+        }
+    }
+
+    pub fn mastodon_base(&self) -> String {
+        let instance = self.mastodon_instance.trim().trim_end_matches('/');
+
+        if instance.is_empty() {
+            return "https://mastodon.social".to_owned();
+        }
+
+        if instance.starts_with("http://") || instance.starts_with("https://") {
+            instance.to_owned()
+        } else {
+            format!("https://{instance}")
+        }
+    }
+}
+
+#[derive(Debug, Clone, Section)]
 pub struct GalleryQuality {
     /// The smallest acceptable longest side of an imported image, in pixels.
     #[env("GALLERY_MIN_LONGEST_SIDE", default = 1600)]
     pub min_longest_side: i32,
+    /// The smallest acceptable longest side of a member upload, in pixels.
+    #[env("GALLERY_MIN_UPLOAD_LONGEST_SIDE", default = 1200)]
+    pub min_upload_longest_side: i32,
 }

@@ -105,7 +105,7 @@ export default function AuctionShow({
                         <div className="overflow-hidden rounded-3xl border border-line bg-panel">
                             <Link href={`/photos/${photo.slug}`}>
                                 <img
-                                    src={`/media/${photo.storage_path}/large.jpg`}
+                                    src={`/images/${photo.storage_path}/large.jpg`}
                                     alt={photo.title}
                                     className="max-h-[72vh] w-full object-contain"
                                 />

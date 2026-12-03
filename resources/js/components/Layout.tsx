@@ -17,6 +17,7 @@ import {
 
 import type { SharedProps } from '../types';
 import { cn, initials } from '../lib/utils';
+import { legalNavigation } from '../lib/legal';
 import BrandLogo from './BrandLogo';
 import ThemeToggle from './ThemeToggle';
 import Toast from './Toast';
@@ -231,7 +232,7 @@ export default function Layout({ children, wide = false }: Props) {
             </main>
 
             <footer className="mt-24 border-t border-line/70">
-                <div className="mx-auto grid w-full max-w-[1600px] gap-10 px-4 py-12 sm:px-6 md:grid-cols-3 lg:px-8">
+                <div className="mx-auto grid w-full max-w-[1600px] gap-10 px-4 py-12 sm:px-6 md:grid-cols-2 lg:grid-cols-4 lg:px-8">
                     <div>
                         <BrandLogo size="lg" />
                         <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted">
@@ -313,10 +314,35 @@ export default function Layout({ children, wide = false }: Props) {
                             on each photo page.
                         </p>
                     </div>
+
+                    <div className="flex flex-col gap-2 text-sm">
+                        <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted">Legal</span>
+                        {legalNavigation.slice(0, 6).map((item) => (
+                            <Link
+                                key={item.href}
+                                href={item.href}
+                                className="w-fit text-muted transition hover:text-ink"
+                            >
+                                {item.label}
+                            </Link>
+                        ))}
+                        <Link
+                            href="/legal"
+                            className="mt-1 w-fit font-medium text-ink underline decoration-line underline-offset-4"
+                        >
+                            All policies
+                        </Link>
+                        <p className="mt-2 max-w-xs text-xs leading-relaxed text-muted">
+                            By using Naba Gallery you agree to our Terms, Privacy Policy, and Acceptable Use Policy. You
+                            must be 18 or older.
+                        </p>
+                    </div>
                 </div>
 
                 <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-2 border-t border-line/70 px-4 py-5 text-xs text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
-                    <span>© {new Date().getFullYear()} Naba Gallery</span>
+                    <span>
+                        © {new Date().getFullYear()} Naba Gallery · Operated by Naba Solution, Dhaka, Bangladesh
+                    </span>
                     <span>Built with Laravel for Rust, Inertia, React, and Tailwind.</span>
                 </div>
             </footer>

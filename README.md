@@ -44,6 +44,14 @@ Naba Gallery imports photographs from open online sources and also lets members 
 - Continuous scheduled auto-import (`gallery:sync`)
 - Docker + Caddy deployment recipe
 
+### Legal and policies
+
+The public legal pack lives at `/legal`, with individual pages for the terms, privacy policy, acceptable use, copyright, auctions, wallet, exhibitions, and cookies. The source Markdown is in `docs/legal/`, and the internal checklist in `docs/legal/README.md` lists the placeholders, regulatory risks, and implementation gaps to close before launch.
+
+Sign-in requires acceptance of the Terms, Privacy Policy, and Acceptable Use Policy. Acceptance is recorded in the `terms_acceptances` table with the terms version and IP address. Bump `TERMS_VERSION` in `src/http/handlers/auth.rs` when you publish a material change.
+
+> The documents are a working template, not legal advice. Have Bangladeshi counsel review the money-flow, wallet, auction, tax, and data-protection sections before enabling real payments.
+
 ## Stack
 
 | Layer | Technology |
@@ -193,9 +201,25 @@ Keep the bucket private. The public CDN/bucket should contain only the generated
 cargo run -- gallery:originals:sync
 ```
 
+### Responsive images
+
+Each photograph is stored with JPEG fallbacks (`thumb.jpg`, `medium.jpg`, `large.jpg`) and responsive WebP variants at 360/480/720/720/1400/1600/2400 pixels. Pages use `srcset`/`sizes` so phones download roughly 10–30 KB thumbnails instead of 100 KB JPEGs. Public variants are served from `/images/...` without a session cookie and with `Cache-Control: public, max-age=31536000, immutable`; `/media/...` remains the protected route for originals.
+
+New imports and uploads generate every variant automatically. After upgrading an existing archive, generate the WebP files once:
+
+```sh
+# Local binary
+cargo run -- gallery:images:optimize
+
+# Or inside the deployed container
+docker compose --env-file .env.production run --rm app gallery:images:optimize
+```
+
+The command is idempotent, skips photographs whose variants already exist, and accepts `--limit=100` for a trial run or `--force` to rebuild. Run it before pointing the frontend at the new release so no WebP request 404s.
+
 ## Importing photographs
 
-No API keys are required for the included demo sources.
+Most sources are keyless. Flickr needs a free API key; Mastodon needs no key.
 
 ```sh
 # 40 photographs from Picsum
@@ -215,11 +239,18 @@ cargo run -- gallery:import --source met --count 20
 
 # NASA's image library
 cargo run -- gallery:import --source nasa --count 20
+
+# CC-licensed Flickr photography (needs GALLERY_FLICKR_KEY)
+cargo run -- gallery:import --source flickr --query landscape --count 20
+
+# Openly licensed Mastodon photos (no key)
+cargo run -- gallery:import --source mastodon --query ccbysa --count 20
 ```
 
 `--query` is optional; searchable sources fall back to a sensible default subject.
 Images smaller than `GALLERY_MIN_LONGEST_SIDE` (1600px by default) are skipped so the
-archive stays high-resolution.
+archive stays high-resolution. Member uploads use a separate, lower floor:
+`GALLERY_MIN_UPLOAD_LONGEST_SIDE` (1200px by default).
 
 Or use **Admin → Imports**. The import is queued, so keep `npm run dev:queue` (or `cargo run -- queue:work`) running. The import page polls for live progress.
 
@@ -245,10 +276,13 @@ The scheduler imports new photographs every 30 minutes and settles due auctions 
 GALLERY_AUTO_IMPORT=true
 GALLERY_AUTO_IMPORT_COUNT=40
 GALLERY_MAX_PHOTOS=2500
-GALLERY_SYNC_SOURCES=picsum,openverse,wikimedia,cleveland,met,nasa
+GALLERY_SYNC_SOURCES=picsum,openverse,wikimedia,cleveland,met,nasa,flickr,mastodon
 GALLERY_SYNC_QUERIES=
 GALLERY_SYNC_QUERY=
+GALLERY_FLICKR_KEY=
+GALLERY_MASTODON_INSTANCE=mastodon.social
 GALLERY_MIN_LONGEST_SIDE=1600
+GALLERY_MIN_UPLOAD_LONGEST_SIDE=1200
 ```
 
 The run splits `GALLERY_AUTO_IMPORT_COUNT` across the configured sources, rotates the
@@ -268,6 +302,10 @@ Out of the box each kind of source uses a subject pool from
 - **The Met and Cleveland** rotate catalogue subjects such as portraits, still life,
   flowers, fashion, and sculpture.
 - **NASA** rotates space and Earth subjects.
+- **Flickr** rotates the full editorial category list and requests only CC-licensed
+  photos. Set `GALLERY_FLICKR_KEY` to enable it.
+- **Mastodon** rotates openly licensed hashtags (`cc0`, `publicdomain`, `ccbysa`,
+  `ccby`, and related). It needs no API key.
 
 Each imported photograph is tagged with its search subject, so the category shows up in
 the gallery's tag filters. Set `GALLERY_SYNC_QUERIES` to a comma-separated list to
@@ -312,7 +350,10 @@ Key environment variables:
 | `GALLERY_SYNC_SOURCES` | Comma-separated source list for the scheduled sync |
 | `GALLERY_SYNC_QUERIES` | Comma-separated list that replaces the built-in per-source subjects |
 | `GALLERY_SYNC_QUERY` | Optional single subject that replaces the rotation |
+| `GALLERY_FLICKR_KEY` | Free Flickr API key; without it the Flickr source is disabled |
+| `GALLERY_MASTODON_INSTANCE` | Mastodon instance for public hashtag timelines (default `mastodon.social`) |
 | `GALLERY_MIN_LONGEST_SIDE` | Reject imports below this longest side (default `1600`) |
+| `GALLERY_MIN_UPLOAD_LONGEST_SIDE` | Reject member uploads below this longest side (default `1200`) |
 | `MONEY_CURRENCY` | Ledger currency, default `BDT` |
 | `MONEY_USD_RATE` | Display-only BDT-per-USD rate (default `120`) |
 | `MONEY_PLATFORM_FEE_PERCENT` | Platform fee on new auctions (default `10`) |
@@ -365,6 +406,8 @@ npm run check
 npm run build
 ```
 
+The debug test build is stack-heavy. If an auction test overflows the default 2 MB test-thread stack, run `RUST_MIN_STACK=4194304 cargo test`.
+
 The suite covers the public gallery, search/filtering, photo pages, downloads, favorites, collections, admin authentication/editing, the import pipeline, passwordless email/phone sign-in, uploads and owner-only originals, exhibition invitations and contributions, auction bids/escrow/settlement/fee splits, local sandbox payment top-ups with idempotent crediting, auction notifications, and admin payout handling.
 
 ## Sources and licensing
@@ -375,6 +418,13 @@ The suite covers the public gallery, search/filtering, photo pages, downloads, f
 - **Cleveland Museum of Art** — CC0 open-access images, including paintings and photographs.
 - **The Met** — public-domain (CC0) artworks from the Open Access collection.
 - **NASA** — space and Earth imagery under the [NASA media guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/).
+- **Flickr** — CC-licensed photos from the Flickr community via the official API; the license and creator are stored with each photo.
+- **Mastodon** — photos posted with open-license hashtags (`#cc0`, `#publicdomain`, `#ccbysa`, `#ccby`) on public Mastodon timelines.
+
+Instagram, Facebook, Pinterest, and X do not offer public image-search/import APIs for
+third-party galleries. Scraping them violates their terms of service, so they are not
+supported. Importing your own connected account's media through their official APIs
+would be a separate feature.
 
 Photographs and artworks remain the property of their creators. The gallery displays credit and a license link on every photo page. Check the source license before using an image commercially.
 
@@ -390,7 +440,7 @@ Photographs and artworks remain the property of their creators. The gallery disp
 - `src/notifications.rs` — outbid, winner, and seller email/SMS notifications
 - `src/jobs/settle_auctions.rs` — scheduled auction settlement
 - `src/jobs/import_photos.rs` — background import runner
-- `src/services/gallery.rs` — source fetchers for Picsum, Openverse, Wikimedia, Cleveland, The Met, and NASA
+- `src/services/gallery.rs` — source fetchers for Picsum, Openverse, Wikimedia, Cleveland, The Met, NASA, Flickr, and Mastodon
 - `src/services/images.rs` — checksum, resize, LQIP, dominant color
 - `src/actions/photos.rs` — download/store/import/tag operations
 - `resources/js/pages/` — Inertia pages

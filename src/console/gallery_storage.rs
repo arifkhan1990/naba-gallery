@@ -21,7 +21,7 @@ pub async fn sync(console: &mut Console) -> laravel::Result<()> {
     let mut copied = 0;
 
     for photo in Photo::query().get().await? {
-        for file in ["thumb.jpg", "medium.jpg", "large.jpg"] {
+        for file in crate::services::images::public_files() {
             copied += copy_if_present(&source, &target, &photo.storage_path, file).await?;
         }
 

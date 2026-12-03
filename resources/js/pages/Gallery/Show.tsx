@@ -31,6 +31,7 @@ import {
     formatDateTime,
     orientationLabel,
     photoAsset,
+    photoWebpSrcSet,
     photoDownloadUrl,
     sourceLabel,
 } from '../../lib/utils';
@@ -92,7 +93,11 @@ export default function PhotoShow({
                         >
                             <SmartImage
                                 src={photoAsset(photo, 'large')}
+                                srcSet={photoWebpSrcSet(photo, 'large')}
+                                sizes="(min-width: 1536px) 1170px, (min-width: 1024px) calc(100vw - 420px), 100vw"
                                 alt={photo.title}
+                                width={photo.width}
+                                height={photo.height}
                                 placeholder={photo.placeholder}
                                 className="max-h-[78vh] w-full bg-transparent"
                                 imageClassName="max-h-[78vh] w-full object-contain"

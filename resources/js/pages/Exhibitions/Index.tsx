@@ -158,7 +158,7 @@ export default function ExhibitionsIndex({ exhibitions, viewer }: Props) {
                                     <div className="relative aspect-[16/10] bg-panel">
                                         {exhibition.cover ? (
                                             <img
-                                                src={`/media/${exhibition.cover}/medium.jpg`}
+                                                src={`/images/${exhibition.cover}/medium.jpg`}
                                                 alt={exhibition.title}
                                                 className="h-full w-full object-cover transition duration-700 group-hover:scale-[1.03]"
                                             />

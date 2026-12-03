@@ -12,6 +12,7 @@ mod payment_intent;
 mod payout_request;
 mod photo;
 mod tag;
+mod terms_acceptance;
 mod user;
 mod wallet;
 
@@ -32,5 +33,6 @@ pub use payment_intent::{PaymentIntent, PaymentIntentFactory, PaymentProvider, P
 pub use payout_request::{PayoutMethod, PayoutRequest, PayoutRequestFactory, PayoutStatus};
 pub use photo::{ColorFamily, Orientation, Photo, PhotoFactory, PhotoSource, orientation_for};
 pub use tag::{Tag, TagFactory};
+pub use terms_acceptance::{TermsAcceptance, TermsAcceptanceFactory};
 pub use user::{User, UserFactory};
 pub use wallet::{Wallet, WalletFactory, WalletTransaction, WalletTransactionKind};

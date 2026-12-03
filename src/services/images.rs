@@ -6,8 +6,26 @@ use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
 use image::{DynamicImage, ImageFormat, ImageReader};
 use sha2::{Digest, Sha256};
+use webp::Encoder;
 
 use crate::models::{ColorFamily, Orientation};
+
+const THUMB_WIDTH: u32 = 720;
+const THUMB_MID_WIDTH: u32 = 480;
+const THUMB_SMALL_WIDTH: u32 = 360;
+const MEDIUM_WIDTH: u32 = 1400;
+const MEDIUM_SMALL_WIDTH: u32 = 720;
+const LARGE_WIDTH: u32 = 2400;
+const LARGE_SMALL_WIDTH: u32 = 1600;
+
+const JPEG_THUMB_QUALITY: u8 = 84;
+const JPEG_MEDIUM_QUALITY: u8 = 82;
+const JPEG_LARGE_QUALITY: u8 = 80;
+
+pub struct ProcessedFile {
+    pub name: String,
+    pub bytes: Vec<u8>,
+}
 
 pub struct ProcessedImage {
     pub original_extension: String,
@@ -17,9 +35,7 @@ pub struct ProcessedImage {
     pub color: ColorFamily,
     pub dominant_color: String,
     pub placeholder: String,
-    pub thumb: Vec<u8>,
-    pub medium: Vec<u8>,
-    pub large: Vec<u8>,
+    pub files: Vec<ProcessedFile>,
 }
 
 pub fn checksum(bytes: &[u8]) -> String {
@@ -49,9 +65,17 @@ pub fn process(bytes: &[u8]) -> laravel::Result<ProcessedImage> {
 
     let width = image.width() as i32;
     let height = image.height() as i32;
-    let thumb = encode_jpeg(&image, 720, 84)?;
-    let medium = encode_jpeg(&image, 1400, 82)?;
-    let large = encode_jpeg(&image, 2400, 80)?;
+    let thumb = fit_width(&image, THUMB_WIDTH);
+    let medium = fit_width(&image, MEDIUM_WIDTH);
+    let large = fit_width(&image, LARGE_WIDTH);
+
+    let mut files = vec![
+        jpeg_file("thumb.jpg", &thumb, JPEG_THUMB_QUALITY)?,
+        jpeg_file("medium.jpg", &medium, JPEG_MEDIUM_QUALITY)?,
+        jpeg_file("large.jpg", &large, JPEG_LARGE_QUALITY)?,
+    ];
+    files.extend(webp_files(&thumb, &medium, &large)?);
+
     let (dominant_color, color) = dominant_color(&image)?;
     let placeholder = placeholder(&image)?;
 
@@ -63,10 +87,59 @@ pub fn process(bytes: &[u8]) -> laravel::Result<ProcessedImage> {
         color,
         dominant_color,
         placeholder,
-        thumb,
-        medium,
-        large,
+        files,
     })
+}
+
+pub fn webp_files(
+    thumb: &DynamicImage,
+    medium: &DynamicImage,
+    large: &DynamicImage,
+) -> laravel::Result<Vec<ProcessedFile>> {
+    Ok(vec![
+        webp_file(
+            "thumb-360.webp",
+            &fit_width_with(thumb, THUMB_SMALL_WIDTH, FilterType::Triangle),
+            72.0,
+        )?,
+        thumb_mid_file(thumb)?,
+        webp_file("thumb-720.webp", thumb, 74.0)?,
+        webp_file(
+            "medium-720.webp",
+            &fit_width_with(medium, MEDIUM_SMALL_WIDTH, FilterType::Triangle),
+            72.0,
+        )?,
+        webp_file("medium-1400.webp", medium, 74.0)?,
+        webp_file(
+            "large-1600.webp",
+            &fit_width_with(large, LARGE_SMALL_WIDTH, FilterType::Triangle),
+            72.0,
+        )?,
+        webp_file("large-2400.webp", large, 72.0)?,
+    ])
+}
+
+pub fn thumb_mid_file(thumb: &DynamicImage) -> laravel::Result<ProcessedFile> {
+    webp_file(
+        "thumb-480.webp",
+        &fit_width_with(thumb, THUMB_MID_WIDTH, FilterType::Triangle),
+        73.0,
+    )
+}
+
+pub fn public_files() -> [&'static str; 10] {
+    [
+        "thumb.jpg",
+        "thumb-360.webp",
+        "thumb-480.webp",
+        "thumb-720.webp",
+        "medium.jpg",
+        "medium-720.webp",
+        "medium-1400.webp",
+        "large.jpg",
+        "large-1600.webp",
+        "large-2400.webp",
+    ]
 }
 
 fn extension_for(format: ImageFormat) -> String {
@@ -80,14 +153,34 @@ fn extension_for(format: ImageFormat) -> String {
     .to_owned()
 }
 
-fn encode_jpeg(image: &DynamicImage, maximum_width: u32, quality: u8) -> laravel::Result<Vec<u8>> {
-    let resized = if image.width() > maximum_width {
-        image.resize(maximum_width, u32::MAX, FilterType::Lanczos3)
+fn fit_width(image: &DynamicImage, maximum_width: u32) -> DynamicImage {
+    fit_width_with(image, maximum_width, FilterType::Lanczos3)
+}
+
+fn fit_width_with(image: &DynamicImage, maximum_width: u32, filter: FilterType) -> DynamicImage {
+    if image.width() > maximum_width {
+        image.resize(maximum_width, u32::MAX, filter)
     } else {
         image.clone()
-    };
+    }
+}
 
-    let rgb = resized.to_rgb8();
+fn jpeg_file(name: &str, image: &DynamicImage, quality: u8) -> laravel::Result<ProcessedFile> {
+    Ok(ProcessedFile {
+        name: name.to_owned(),
+        bytes: encode_jpeg(image, quality)?,
+    })
+}
+
+fn webp_file(name: &str, image: &DynamicImage, quality: f32) -> laravel::Result<ProcessedFile> {
+    Ok(ProcessedFile {
+        name: name.to_owned(),
+        bytes: encode_webp(image, quality)?,
+    })
+}
+
+fn encode_jpeg(image: &DynamicImage, quality: u8) -> laravel::Result<Vec<u8>> {
+    let rgb = image.to_rgb8();
     let mut output = Vec::new();
     let mut encoder = JpegEncoder::new_with_quality(Cursor::new(&mut output), quality);
 
@@ -96,6 +189,13 @@ fn encode_jpeg(image: &DynamicImage, maximum_width: u32, quality: u8) -> laravel
         .map_err(|error| laravel::Error::msg(format!("the image could not be encoded: {error}")))?;
 
     Ok(output)
+}
+
+fn encode_webp(image: &DynamicImage, quality: f32) -> laravel::Result<Vec<u8>> {
+    let rgb = image.to_rgb8();
+    let encoder = Encoder::from_rgb(rgb.as_raw(), rgb.width(), rgb.height());
+
+    Ok(encoder.encode(quality).to_vec())
 }
 
 fn dominant_color(image: &DynamicImage) -> laravel::Result<(String, ColorFamily)> {
@@ -120,7 +220,7 @@ fn dominant_color(image: &DynamicImage) -> laravel::Result<(String, ColorFamily)
 }
 
 fn placeholder(image: &DynamicImage) -> laravel::Result<String> {
-    let bytes = encode_jpeg(image, 24, 38)?;
+    let bytes = encode_jpeg(&fit_width(image, 24), 38)?;
 
     Ok(format!("data:image/jpeg;base64,{}", STANDARD.encode(bytes)))
 }

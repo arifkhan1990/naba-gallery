@@ -2,7 +2,7 @@ import { usePage } from '@inertiajs/react';
 import { ArrowUpRight, X } from 'lucide-react';
 
 import type { Photo, SharedProps } from '../../types';
-import { formatCount, photoAsset, sourceLabel } from '../../lib/utils';
+import { formatCount, photoAsset, photoWebpSrcSet, sourceLabel } from '../../lib/utils';
 import FavoriteButton from './FavoriteButton';
 import SmartImage from './SmartImage';
 
@@ -24,7 +24,11 @@ export default function PhotoCard({ photo, onOpen, onRemove, priority = false }:
                 <div style={{ aspectRatio: `${photo.width} / ${photo.height}` }}>
                     <SmartImage
                         src={photoAsset(photo, 'thumb')}
+                        srcSet={photoWebpSrcSet(photo, 'thumb')}
+                        sizes="(min-width: 1536px) 380px, (min-width: 1024px) 340px, (min-width: 640px) 48vw, 92vw"
                         alt={photo.title}
+                        width={photo.width}
+                        height={photo.height}
                         placeholder={photo.placeholder}
                         className="h-full w-full"
                         priority={priority}

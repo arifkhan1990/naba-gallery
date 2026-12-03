@@ -8,7 +8,7 @@ import InfinitePhotoGrid from '../../components/gallery/InfinitePhotoGrid';
 import Lightbox from '../../components/gallery/Lightbox';
 import SmartImage from '../../components/gallery/SmartImage';
 import type { CursorPaginator, Filters, Photo, PhotoStats, TagChip } from '../../types';
-import { formatCount, photoAsset, sourceLabel } from '../../lib/utils';
+import { formatCount, photoAsset, photoWebpSrcSet, sourceLabel } from '../../lib/utils';
 
 interface Props {
     photos: CursorPaginator<Photo>;
@@ -31,7 +31,7 @@ export default function GalleryIndex({ photos, filters, stats, tags, featured }:
                 </div>
 
                 <div className="relative mx-auto grid w-full max-w-[1600px] items-center gap-12 px-4 pb-14 pt-14 sm:px-6 lg:grid-cols-[1.05fr_0.95fr] lg:px-8 lg:pb-20 lg:pt-20">
-                    <div className="animate-fade-up">
+                    <div>
                         <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.24em] text-muted">
                             <span className="flex size-5 items-center justify-center rounded-full bg-accent/10 text-accent">
                                 <Sparkles className="size-3" />
@@ -148,10 +148,14 @@ function HeroCollage({ photos }: { photos: Photo[] }) {
             >
                 <SmartImage
                     src={photoAsset(images[0], 'medium')}
+                    srcSet={photoWebpSrcSet(images[0], 'medium')}
+                    sizes="(min-width: 1024px) 500px, 100vw"
                     alt={images[0].title}
+                    width={images[0].width}
+                    height={images[0].height}
                     placeholder={images[0].placeholder}
                     className="h-full w-full transition duration-700 group-hover:scale-[1.03]"
-                    priority
+                    fade={false}
                 />
                 <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-5 pt-16 text-white">
                     <span className="font-display text-xl">{images[0].title}</span>
@@ -172,7 +176,11 @@ function HeroCollage({ photos }: { photos: Photo[] }) {
                 >
                     <SmartImage
                         src={photoAsset(photo, 'medium')}
+                        srcSet={photoWebpSrcSet(photo, 'medium')}
+                        sizes="(min-width: 1024px) 340px, 100vw"
                         alt={photo.title}
+                        width={photo.width}
+                        height={photo.height}
                         placeholder={photo.placeholder}
                         className="h-full w-full transition duration-700 group-hover:scale-[1.04]"
                     />
@@ -185,7 +193,7 @@ function HeroCollage({ photos }: { photos: Photo[] }) {
                     Curated daily from open collections
                 </div>
                 <Link href="/about" className="text-xs font-semibold text-accent">
-                    Learn more
+                    How Naba curates
                 </Link>
             </div>
         </div>

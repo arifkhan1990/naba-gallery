@@ -14,11 +14,18 @@
                         ? saved === 'dark'
                         : window.matchMedia('(prefers-color-scheme: dark)').matches;
                     document.documentElement.classList.toggle('dark', dark);
+                    const logo = document.createElement('link');
+                    logo.rel = 'preload';
+                    logo.as = 'image';
+                    logo.type = 'image/webp';
+                    logo.href = dark ? '/brand/naba-logo-dark.webp' : '/brand/naba-logo-light.webp';
+                    logo.setAttribute('fetchpriority', 'high');
+                    document.head.appendChild(logo);
                 } catch (error) {}
             })();
         </script>
-        <link rel="preconnect" href="https://fonts.bunny.net">
-        <link rel="stylesheet" href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600|instrument-serif:400,400i">
+        <meta name="theme-color" content="#f6f3ec" media="(prefers-color-scheme: light)">
+        <meta name="theme-color" content="#09090a" media="(prefers-color-scheme: dark)">
 
         {{ vite_react_refresh() }}
         {{ vite("resources/js/app.tsx", "resources/js/pages/" ~ page.component ~ ".tsx") }}

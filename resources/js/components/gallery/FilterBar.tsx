@@ -293,7 +293,7 @@ export default function FilterBar({ filters, tags }: Props) {
                                 )}
                             >
                                 #{tag.name}
-                                <span className="ml-1 opacity-50">{tag.photos_count}</span>
+                                <span className="ml-1">{tag.photos_count}</span>
                             </button>
                         ))}
                     </div>
