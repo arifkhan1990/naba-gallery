@@ -1,6 +1,10 @@
+use std::collections::HashMap;
+
+use laravel::db::{self, col};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
+use serde::Serialize;
 
 use crate::actions::{ownership, wallets};
 use crate::models::{
@@ -596,4 +600,127 @@ async fn mark_ended(auction: &Auction, photo: &Photo, actor: &User, summary: &st
 
 fn invalid(field: &str, message: impl Into<String>) -> laravel::Error {
     laravel::validation::InvalidInput::new().with(field, message).into()
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct AuctionSummary {
+    pub id: i64,
+    pub photo_id: i64,
+    pub seller_id: i64,
+    pub status: AuctionStatus,
+    pub currency: String,
+    pub current_bid_cents: Option<i64>,
+    pub starting_bid_cents: i64,
+    pub minimum_bid_cents: i64,
+    pub buyout_price_cents: Option<i64>,
+    pub bid_count: u64,
+    pub bidder_count: u64,
+    pub starts_at: Timestamp,
+    pub ends_at: Timestamp,
+    pub reserve_met: bool,
+    pub top_bidder_name: Option<String>,
+    pub top_bidder_is_viewer: bool,
+    pub viewer_bid_cents: Option<i64>,
+    pub viewer_bid_status: Option<BidStatus>,
+    pub viewer_is_highest: bool,
+    pub viewer_outbid: bool,
+    pub viewer_can_bid: bool,
+}
+
+#[derive(db::FromRow)]
+struct BidderCount {
+    auction_id: i64,
+    bidders: i64,
+}
+
+pub async fn summaries(auction_ids: &[i64], viewer_id: Option<i64>) -> laravel::Result<HashMap<i64, AuctionSummary>> {
+    if auction_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+
+    let auctions = Auction::query()
+        .filter(Auction::id.is_in(auction_ids))
+        .with_count(Auction::bids)
+        .get()
+        .await?;
+
+    let bidder_counts = db::table("bids")
+        .filter(col("auction_id").is_in(auction_ids))
+        .select(("auction_id", col("user_id").count_distinct().alias("bidders")))
+        .group_by(["auction_id"])
+        .get::<BidderCount>()
+        .await?
+        .into_iter()
+        .map(|row| (row.auction_id, row.bidders.max(0) as u64))
+        .collect::<HashMap<_, _>>();
+
+    let highest_ids = auctions
+        .iter()
+        .filter_map(|auction| auction.highest_bid_id)
+        .collect::<Vec<_>>();
+    let highest_bids = if highest_ids.is_empty() {
+        Vec::new()
+    } else {
+        Bid::query()
+            .filter(Bid::id.is_in(&highest_ids))
+            .with(Bid::user)
+            .get()
+            .await?
+    };
+    let highest_bids = highest_bids
+        .into_iter()
+        .map(|bid| (bid.id, bid))
+        .collect::<HashMap<_, _>>();
+
+    let mut viewer_bids = HashMap::new();
+
+    if let Some(viewer_id) = viewer_id {
+        let bids = Bid::query()
+            .filter(Bid::auction_id.is_in(auction_ids))
+            .filter(Bid::user_id.eq(viewer_id))
+            .order_by(Bid::amount_cents.desc())
+            .get()
+            .await?;
+
+        for bid in bids {
+            viewer_bids.entry(bid.auction_id).or_insert(bid);
+        }
+    }
+
+    Ok(auctions
+        .into_iter()
+        .map(|auction| {
+            let highest_bid = auction.highest_bid_id.and_then(|id| highest_bids.get(&id));
+            let viewer_bid = viewer_bids.get(&auction.id);
+            let top_bidder_is_viewer = highest_bid.is_some_and(|bid| Some(bid.user_id) == viewer_id);
+            let viewer_can_bid =
+                viewer_id.is_some_and(|viewer_id| viewer_id != auction.seller_id && auction.is_bidding_open());
+
+            let summary = AuctionSummary {
+                id: auction.id,
+                photo_id: auction.photo_id,
+                seller_id: auction.seller_id,
+                status: auction.status,
+                currency: auction.currency.clone(),
+                current_bid_cents: auction.current_bid_cents,
+                starting_bid_cents: auction.starting_bid_cents,
+                minimum_bid_cents: auction.minimum_bid_cents(),
+                buyout_price_cents: auction.buyout_price_cents,
+                bid_count: auction.bids.count(),
+                bidder_count: bidder_counts.get(&auction.id).copied().unwrap_or(0),
+                starts_at: auction.starts_at,
+                ends_at: auction.ends_at,
+                reserve_met: auction.has_reserve_been_met(),
+                top_bidder_name: highest_bid.map(|bid| bid.user.name.clone()),
+                top_bidder_is_viewer,
+                viewer_bid_cents: viewer_bid.map(|bid| bid.amount_cents),
+                viewer_bid_status: viewer_bid.map(|bid| bid.status),
+                viewer_is_highest: top_bidder_is_viewer,
+                viewer_outbid: viewer_bid.is_some_and(|bid| bid.status == BidStatus::Outbid),
+                viewer_can_bid,
+            };
+
+            (summary.id, summary)
+        })
+        .collect())
 }

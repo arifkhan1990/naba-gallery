@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import {
+    Gavel,
     Heart,
     Images,
     Info,
@@ -27,7 +28,7 @@ interface Props {
     wide?: boolean;
 }
 
-const navigation = [
+const baseNavigation = [
     { href: '/', label: 'Explore', icon: LayoutGrid },
     { href: '/exhibitions', label: 'Exhibitions', icon: Presentation },
     { href: '/collections', label: 'Collections', icon: Images },
@@ -40,6 +41,9 @@ export default function Layout({ children, wide = false }: Props) {
     const props = page.props as unknown as SharedProps;
     const user = props.auth?.user ?? null;
     const favorites = props.favorite_ids?.length ?? 0;
+    const liveExhibitions = props.live_exhibitions_count ?? 0;
+    const bidAlerts = props.bid_alerts ?? 0;
+    const navigation = user ? [...baseNavigation, { href: '/my-bids', label: 'My bids', icon: Gavel }] : baseNavigation;
     const [menuOpen, setMenuOpen] = useState(false);
 
     useEffect(() => {
@@ -72,9 +76,20 @@ export default function Layout({ children, wide = false }: Props) {
                                     )}
                                 >
                                     {item.label}
+                                    {item.href === '/exhibitions' && liveExhibitions > 0 && (
+                                        <span
+                                            className="ml-1.5 inline-flex size-1.5 rounded-full bg-red-500"
+                                            aria-label={`${liveExhibitions} exhibitions live now`}
+                                        />
+                                    )}
                                     {item.href === '/favorites' && favorites > 0 && (
                                         <span className="ml-1.5 rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-bold text-accent-ink">
                                             {favorites}
+                                        </span>
+                                    )}
+                                    {item.href === '/my-bids' && bidAlerts > 0 && (
+                                        <span className="ml-1.5 rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                                            {bidAlerts}
                                         </span>
                                     )}
                                 </Link>
@@ -168,9 +183,20 @@ export default function Layout({ children, wide = false }: Props) {
                                     >
                                         <Icon className="size-4" />
                                         {item.label}
+                                        {item.href === '/exhibitions' && liveExhibitions > 0 && (
+                                            <span className="ml-auto inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-red-500">
+                                                <span className="size-1.5 rounded-full bg-red-500" />
+                                                Live
+                                            </span>
+                                        )}
                                         {item.href === '/favorites' && favorites > 0 && (
                                             <span className="ml-auto rounded-full bg-accent px-2 py-0.5 text-[10px] font-bold text-accent-ink">
                                                 {favorites}
+                                            </span>
+                                        )}
+                                        {item.href === '/my-bids' && bidAlerts > 0 && (
+                                            <span className="ml-auto rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-bold text-white">
+                                                {bidAlerts}
                                             </span>
                                         )}
                                     </Link>

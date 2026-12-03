@@ -21,6 +21,15 @@ pub enum ExhibitionStatus {
     Ended,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum ExhibitionPhase {
+    Draft,
+    Upcoming,
+    Live,
+    Ended,
+}
+
 #[model(route_key = "slug")]
 pub struct Exhibition {
     pub id: i64,
@@ -47,6 +56,32 @@ pub struct Exhibition {
     pub members: HasMany<ExhibitionMember>,
     #[has_many]
     pub items: HasMany<ExhibitionItem>,
+}
+
+impl Exhibition {
+    pub fn phase_at(&self, now: laravel::time::Timestamp) -> ExhibitionPhase {
+        match self.status {
+            ExhibitionStatus::Draft => ExhibitionPhase::Draft,
+            ExhibitionStatus::Ended => ExhibitionPhase::Ended,
+            ExhibitionStatus::Live => {
+                if self.ends_at.is_some_and(|ends_at| ends_at <= now) {
+                    ExhibitionPhase::Ended
+                } else if self.starts_at.is_some_and(|starts_at| starts_at > now) {
+                    ExhibitionPhase::Upcoming
+                } else {
+                    ExhibitionPhase::Live
+                }
+            }
+        }
+    }
+
+    pub fn phase(&self) -> ExhibitionPhase {
+        self.phase_at(laravel::now().timestamp())
+    }
+
+    pub fn is_live_now(&self) -> bool {
+        self.phase() == ExhibitionPhase::Live
+    }
 }
 
 pub struct ExhibitionPolicy;

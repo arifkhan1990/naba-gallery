@@ -19,12 +19,13 @@ import {
 } from 'lucide-react';
 
 import Layout from '../../components/Layout';
+import AuctionPanel from '../../components/auctions/AuctionPanel';
 import CollectionPicker from '../../components/gallery/CollectionPicker';
 import FavoriteButton from '../../components/gallery/FavoriteButton';
 import Lightbox from '../../components/gallery/Lightbox';
 import MasonryGrid from '../../components/gallery/MasonryGrid';
 import SmartImage from '../../components/gallery/SmartImage';
-import type { Auction, Photo, PhotoEvent, PhotoOwnership, SharedProps, UserSummary } from '../../types';
+import type { AuctionSummary, Photo, PhotoEvent, PhotoOwnership, SharedProps, UserSummary } from '../../types';
 import {
     formatCount,
     formatDate,
@@ -43,7 +44,7 @@ interface Props {
     ownership: PhotoOwnership | null;
     owner: UserSummary | null;
     provenance: PhotoEvent[];
-    active_auction: Auction | null;
+    active_auction: AuctionSummary | null;
     viewer_is_owner: boolean;
 }
 
@@ -260,16 +261,13 @@ export default function PhotoShow({
                                     Ownership market
                                 </div>
                                 {active_auction ? (
-                                    <>
-                                        <p className="mt-2 text-sm font-semibold">This work is live at auction.</p>
-                                        <Link
-                                            href={`/auctions/${active_auction.id}`}
-                                            className="mt-3 inline-flex h-9 items-center gap-2 rounded-full bg-accent px-4 text-xs font-semibold text-accent-ink transition hover:bg-ink hover:text-canvas"
-                                        >
-                                            <Gavel className="size-3.5" />
-                                            View and bid
-                                        </Link>
-                                    </>
+                                    <div className="mt-2">
+                                        <AuctionPanel
+                                            auction={active_auction}
+                                            money={props.money}
+                                            viewer={props.auth?.user?.id ?? null}
+                                        />
+                                    </div>
                                 ) : (
                                     <>
                                         <p className="mt-2 text-xs leading-relaxed text-muted">

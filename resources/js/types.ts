@@ -126,6 +126,8 @@ export interface SharedProps {
     auth: { user: AuthUser | null };
     favorite_ids: number[];
     collections: CollectionLink[];
+    live_exhibitions_count: number;
+    bid_alerts: number;
     money: MoneySettings;
     status?: string | null;
     flash?: { toast?: unknown };
@@ -256,6 +258,8 @@ export interface Bid {
     user?: UserSummary;
 }
 
+export type ExhibitionPhase = 'draft' | 'upcoming' | 'live' | 'ended';
+
 export interface Exhibition {
     id: number;
     user_id: number;
@@ -279,11 +283,89 @@ export interface ExhibitionCard {
     slug: string;
     description: string | null;
     status: Exhibition['status'];
+    phase: ExhibitionPhase;
     visibility: Exhibition['visibility'];
     cover: string | null;
     host_name: string;
     items_count: number;
     members_count: number;
+    starts_at: string | null;
+    ends_at: string | null;
+    live_auctions_count: number;
+    current_bid_total_cents: number;
+}
+
+export interface AuctionSummary {
+    id: number;
+    photo_id: number;
+    seller_id: number;
+    status: AuctionStatus;
+    currency: string;
+    current_bid_cents: number | null;
+    starting_bid_cents: number;
+    minimum_bid_cents: number;
+    buyout_price_cents: number | null;
+    bid_count: number;
+    bidder_count: number;
+    starts_at: string;
+    ends_at: string;
+    reserve_met: boolean;
+    top_bidder_name: string | null;
+    top_bidder_is_viewer: boolean;
+    viewer_bid_cents: number | null;
+    viewer_bid_status: BidStatus | null;
+    viewer_is_highest: boolean;
+    viewer_outbid: boolean;
+    viewer_can_bid: boolean;
+}
+
+export interface ExhibitionTopBid {
+    auction_id: number;
+    photo_id: number;
+    title: string;
+    amount_cents: number;
+    bid_count: number;
+    currency: string;
+}
+
+export interface ExhibitionStats {
+    views: number;
+    visitors: number;
+    works_with_bids: number;
+    active_auctions: number;
+    bids: number;
+    bidders: number;
+    current_bid_total_cents: number;
+    top_bid: ExhibitionTopBid | null;
+}
+
+export type BidStanding = 'winning' | 'outbid' | 'leading' | 'won' | 'lost' | 'void';
+
+export interface BidRow {
+    id: number;
+    auction_id: number;
+    photo_id: number;
+    photo_slug: string;
+    title: string;
+    author: string;
+    storage_path: string;
+    currency: string;
+    auction_status: AuctionStatus;
+    state: BidStanding;
+    my_bid_cents: number;
+    current_bid_cents: number | null;
+    minimum_bid_cents: number;
+    bid_count: number;
+    bidder_count: number;
+    starts_at: string;
+    ends_at: string;
+    seller_name: string;
+}
+
+export interface BidCounts {
+    outbid: number;
+    winning: number;
+    won: number;
 }
 
 export interface ExhibitionItemView {
@@ -295,6 +377,7 @@ export interface ExhibitionItemView {
     added_by_name: string;
     photo: Photo;
     auction_id: number | null;
+    auction: AuctionSummary | null;
     can_remove: boolean;
 }
 

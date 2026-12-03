@@ -2,7 +2,10 @@ use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
 use serde::Serialize;
 
-use crate::models::{Collection, Favorite, User};
+use crate::models::{
+    Auction, AuctionStatus, Bid, BidStatus, Collection, Exhibition, ExhibitionStatus, ExhibitionVisibility, Favorite,
+    User,
+};
 use crate::support::visitor_id;
 
 pub struct HandleInertiaRequests;
@@ -74,6 +77,37 @@ impl inertia::Middleware for HandleInertiaRequests {
             Vec::new()
         };
 
+        let now = laravel::now().timestamp();
+        let live_exhibitions_count = Exhibition::query()
+            .filter(Exhibition::status.eq(ExhibitionStatus::Live))
+            .filter(Exhibition::visibility.eq(ExhibitionVisibility::Public))
+            .filter(Exhibition::starts_at.is_null() | Exhibition::starts_at.le(now))
+            .filter(Exhibition::ends_at.is_null() | Exhibition::ends_at.gt(now))
+            .count()
+            .await?;
+
+        let bid_alerts = match &user {
+            Some(user) => {
+                let auction_ids = Bid::query()
+                    .filter(Bid::user_id.eq(user.id))
+                    .filter(Bid::status.eq(BidStatus::Outbid))
+                    .pluck(Bid::auction_id)
+                    .await?;
+
+                if auction_ids.is_empty() {
+                    0
+                } else {
+                    Auction::query()
+                        .filter(Auction::id.is_in(&auction_ids))
+                        .filter(Auction::status.is_in([AuctionStatus::Scheduled, AuctionStatus::Live]))
+                        .filter(Auction::ends_at.gt(now))
+                        .count()
+                        .await?
+                }
+            }
+            None => 0,
+        };
+
         let config = laravel::config();
 
         let auth = AuthProps {
@@ -92,6 +126,8 @@ impl inertia::Middleware for HandleInertiaRequests {
             auth => auth,
             favorite_ids => favorite_ids,
             collections => collections,
+            live_exhibitions_count => live_exhibitions_count,
+            bid_alerts => bid_alerts,
             money => crate::services::money::settings(),
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
         })

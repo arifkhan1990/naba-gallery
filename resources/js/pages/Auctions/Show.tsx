@@ -13,11 +13,12 @@ import {
 } from 'lucide-react';
 
 import Layout from '../../components/Layout';
-import type { Auction, Bid, Exhibition, MoneySettings, Photo, UserSummary } from '../../types';
+import type { Auction, AuctionSummary, Bid, Exhibition, MoneySettings, Photo, UserSummary } from '../../types';
 import { formatDateTime, formatMoney, formatMoneyBoth, timeLeft } from '../../lib/utils';
 
 interface Props {
     auction: Auction;
+    summary: AuctionSummary;
     photo: Photo;
     seller: UserSummary;
     exhibition: Exhibition | null;
@@ -34,6 +35,7 @@ interface Props {
 
 export default function AuctionShow({
     auction,
+    summary,
     photo,
     seller,
     exhibition,
@@ -201,6 +203,21 @@ export default function AuctionShow({
                                             {formatMoneyBoth(current, auction.currency, money.usd_rate)}
                                         </p>
                                     )}
+                                    <p className="mt-1 text-[10px] text-muted">
+                                        {summary.bid_count} bid{summary.bid_count === 1 ? '' : 's'} ·{' '}
+                                        {summary.bidder_count} bidder{summary.bidder_count === 1 ? '' : 's'}
+                                    </p>
+                                    {summary.top_bidder_name && (
+                                        <p className="mt-0.5 truncate text-[10px] font-medium text-muted">
+                                            {summary.top_bidder_is_viewer ? (
+                                                <span className="text-emerald-600 dark:text-emerald-400">
+                                                    You are on top
+                                                </span>
+                                            ) : (
+                                                <>Top: {summary.top_bidder_name}</>
+                                            )}
+                                        </p>
+                                    )}
                                 </div>
                                 <div className="rounded-2xl border border-line bg-canvas p-3">
                                     <p className="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-[0.16em] text-muted">
@@ -228,6 +245,23 @@ export default function AuctionShow({
                                     <Trophy className="mt-0.5 size-4 shrink-0" />
                                     You won this auction. Ownership has moved to your account; resale and exhibition
                                     rights are yours.
+                                </div>
+                            )}
+
+                            {!is_seller && acceptingBids && summary.viewer_outbid && (
+                                <div className="mt-4 rounded-2xl border border-red-300/40 bg-red-50 p-3 text-xs text-red-700 dark:bg-red-950/30 dark:text-red-300">
+                                    You were outbid. Your last bid was{' '}
+                                    {summary.viewer_bid_cents
+                                        ? formatMoney(summary.viewer_bid_cents, auction.currency)
+                                        : 'released'}
+                                    . Raise it to take the lead back.
+                                </div>
+                            )}
+
+                            {!is_seller && summary.viewer_is_highest && (
+                                <div className="mt-4 rounded-2xl border border-emerald-300/40 bg-emerald-50 p-3 text-xs text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
+                                    You are the highest bidder at{' '}
+                                    {formatMoney(summary.viewer_bid_cents ?? current ?? 0, auction.currency)}.
                                 </div>
                             )}
 

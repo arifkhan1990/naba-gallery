@@ -4,6 +4,7 @@ mod collection;
 mod exhibition;
 mod exhibition_item;
 mod exhibition_member;
+mod exhibition_view;
 mod favorite;
 mod import_run;
 mod otp_code;
@@ -19,9 +20,12 @@ mod wallet;
 pub use auction::{Auction, AuctionFactory, AuctionPolicy, AuctionStatus};
 pub use bid::{Bid, BidFactory, BidStatus};
 pub use collection::{Collection, CollectionFactory};
-pub use exhibition::{Exhibition, ExhibitionFactory, ExhibitionPolicy, ExhibitionStatus, ExhibitionVisibility};
+pub use exhibition::{
+    Exhibition, ExhibitionFactory, ExhibitionPhase, ExhibitionPolicy, ExhibitionStatus, ExhibitionVisibility,
+};
 pub use exhibition_item::{ExhibitionItem, ExhibitionItemFactory};
 pub use exhibition_member::{ExhibitionMember, ExhibitionMemberFactory, ExhibitionMemberStatus, ExhibitionRole};
+pub use exhibition_view::{ExhibitionView, ExhibitionViewFactory};
 pub use favorite::{Favorite, FavoriteFactory};
 pub use import_run::{ImportRun, ImportRunFactory, ImportStatus};
 pub use otp_code::{OtpChannel, OtpCode, OtpCodeFactory, OtpPurpose};

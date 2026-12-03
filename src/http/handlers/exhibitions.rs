@@ -1,14 +1,20 @@
+use std::collections::HashMap;
+
 use laravel::auth::{Auth, Authenticated};
+use laravel::db::{self, col};
 use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use laravel::model::create;
 use laravel::prelude::*;
 use serde::Serialize;
 
+use crate::actions::auctions::AuctionSummary;
 use crate::models::{
     Auction, AuctionStatus, Collection, Exhibition, ExhibitionItem, ExhibitionMember, ExhibitionMemberStatus,
-    ExhibitionRole, ExhibitionStatus, ExhibitionVisibility, Photo, PhotoOwnership, User,
+    ExhibitionPhase, ExhibitionRole, ExhibitionStatus, ExhibitionView, ExhibitionVisibility, Photo, PhotoOwnership,
+    User,
 };
+use crate::support::visitor_id;
 
 #[derive(Serialize)]
 struct ExhibitionCard {
@@ -17,11 +23,38 @@ struct ExhibitionCard {
     slug: String,
     description: Option<String>,
     status: ExhibitionStatus,
+    phase: ExhibitionPhase,
     visibility: ExhibitionVisibility,
     cover: Option<String>,
     host_name: String,
     items_count: u64,
     members_count: u64,
+    starts_at: Option<laravel::time::Timestamp>,
+    ends_at: Option<laravel::time::Timestamp>,
+    live_auctions_count: u64,
+    current_bid_total_cents: i64,
+}
+
+#[derive(Serialize)]
+struct TopBid {
+    auction_id: i64,
+    photo_id: i64,
+    title: String,
+    amount_cents: i64,
+    bid_count: u64,
+    currency: String,
+}
+
+#[derive(Serialize)]
+struct ExhibitionStats {
+    views: u64,
+    visitors: u64,
+    works_with_bids: u64,
+    active_auctions: u64,
+    bids: u64,
+    bidders: u64,
+    current_bid_total_cents: i64,
+    top_bid: Option<TopBid>,
 }
 
 #[derive(Serialize)]
@@ -41,6 +74,7 @@ struct ExhibitionItemView {
     added_by_name: String,
     photo: Photo,
     auction_id: Option<i64>,
+    auction: Option<AuctionSummary>,
     can_remove: bool,
 }
 
@@ -92,27 +126,66 @@ pub async fn index(auth: Auth<User>) -> laravel::Result<Page> {
         ),
     };
 
-    let exhibitions = query
+    let raw_exhibitions = query
         .with((Exhibition::user, Exhibition::cover))
         .with_count(Exhibition::items)
         .with_count(Exhibition::members)
         .order_by(Exhibition::created_at.desc())
         .get()
-        .await?
+        .await?;
+
+    let exhibition_ids = raw_exhibitions
+        .iter()
+        .map(|exhibition| exhibition.id)
+        .collect::<Vec<_>>();
+    let open_auctions = if exhibition_ids.is_empty() {
+        Vec::new()
+    } else {
+        Auction::query()
+            .filter(Auction::exhibition_id.is_in(&exhibition_ids))
+            .filter(Auction::status.is_in([AuctionStatus::Scheduled, AuctionStatus::Live]))
+            .get()
+            .await?
+    };
+    let mut auction_totals = HashMap::<i64, (u64, i64)>::new();
+
+    for auction in &open_auctions {
+        if let Some(exhibition_id) = auction.exhibition_id {
+            let totals = auction_totals.entry(exhibition_id).or_default();
+            totals.0 += 1;
+            totals.1 += auction.current_bid_cents.unwrap_or(0);
+        }
+    }
+
+    let now = laravel::now().timestamp();
+    let mut exhibitions = raw_exhibitions
         .into_iter()
-        .map(|exhibition| ExhibitionCard {
-            id: exhibition.id,
-            title: exhibition.title,
-            slug: exhibition.slug,
-            description: exhibition.description,
-            status: exhibition.status,
-            visibility: exhibition.visibility,
-            cover: exhibition.cover.as_ref().map(|photo| photo.storage_path.clone()),
-            host_name: exhibition.user.name.clone(),
-            items_count: exhibition.items.count(),
-            members_count: exhibition.members.count(),
+        .map(|exhibition| {
+            let (live_auctions_count, current_bid_total_cents) =
+                auction_totals.get(&exhibition.id).copied().unwrap_or((0, 0));
+            let phase = exhibition.phase_at(now);
+
+            ExhibitionCard {
+                id: exhibition.id,
+                title: exhibition.title,
+                slug: exhibition.slug,
+                description: exhibition.description,
+                status: exhibition.status,
+                phase,
+                visibility: exhibition.visibility,
+                cover: exhibition.cover.as_ref().map(|photo| photo.storage_path.clone()),
+                host_name: exhibition.user.name.clone(),
+                items_count: exhibition.items.count(),
+                members_count: exhibition.members.count(),
+                starts_at: exhibition.starts_at,
+                ends_at: exhibition.ends_at,
+                live_auctions_count,
+                current_bid_total_cents,
+            }
         })
         .collect::<Vec<_>>();
+
+    exhibitions.sort_by_key(|exhibition| phase_rank(exhibition.phase));
 
     Ok(inertia::render(
         "Exhibitions/Index",
@@ -173,7 +246,7 @@ pub async fn store(user: Authenticated<User>, Valid(input): Valid<NewExhibition>
     Ok(Redirect::to(format!("/exhibitions/{}", exhibition.slug)))
 }
 
-pub async fn show(exhibition: Exhibition, auth: Auth<User>) -> laravel::Result<Page> {
+pub async fn show(exhibition: Exhibition, auth: Auth<User>, session: Session) -> laravel::Result<Page> {
     let user = auth.user().await?;
     let membership = match &user {
         Some(user) => {
@@ -194,6 +267,16 @@ pub async fn show(exhibition: Exhibition, auth: Auth<User>) -> laravel::Result<P
 
     laravel::abort_unless(can_view, 404)?;
 
+    if !can_manage && should_track_view(&session, exhibition.id) {
+        create!(ExhibitionView {
+            exhibition_id: exhibition.id,
+            user_id: user.as_ref().map(|user| user.id),
+            visitor_id: visitor_id(&session),
+            viewed_at: laravel::now(),
+        })
+        .await?;
+    }
+
     let raw_items = ExhibitionItem::query()
         .filter(ExhibitionItem::exhibition_id.eq(exhibition.id))
         .with((ExhibitionItem::photo, ExhibitionItem::added_by))
@@ -211,17 +294,47 @@ pub async fn show(exhibition: Exhibition, auth: Auth<User>) -> laravel::Result<P
         .await?;
 
     let photo_ids = raw_items.iter().map(|item| item.photo_id).collect::<Vec<_>>();
-    let auctions = if photo_ids.is_empty() {
+    let raw_auctions = if photo_ids.is_empty() {
         Vec::new()
     } else {
         Auction::query()
             .filter(Auction::photo_id.is_in(&photo_ids))
-            .filter(Auction::status.is_in([AuctionStatus::Scheduled, AuctionStatus::Live]))
+            .filter(Auction::status.is_in([
+                AuctionStatus::Scheduled,
+                AuctionStatus::Live,
+                AuctionStatus::Ended,
+                AuctionStatus::Settled,
+            ]))
+            .order_by(Auction::created_at.desc())
             .get()
             .await?
     };
+    let mut chosen_auctions = HashMap::<i64, Auction>::new();
+
+    for auction in &raw_auctions {
+        if auction.is_open() {
+            chosen_auctions.insert(auction.photo_id, auction.clone());
+        }
+    }
+
+    for auction in raw_auctions {
+        chosen_auctions.entry(auction.photo_id).or_insert(auction);
+    }
+
+    let auctions = chosen_auctions.into_values().collect::<Vec<_>>();
 
     let viewer_id = user.as_ref().map(|user| user.id);
+    let auction_ids = auctions.iter().map(|auction| auction.id).collect::<Vec<_>>();
+    let auction_summaries = crate::actions::auctions::summaries(&auction_ids, viewer_id).await?;
+    let auction_by_photo = auctions
+        .iter()
+        .filter_map(|auction| {
+            auction_summaries
+                .get(&auction.id)
+                .map(|summary| (auction.photo_id, summary.clone()))
+        })
+        .collect::<HashMap<_, _>>();
+
     let owner_photo_ids = match &user {
         Some(user) => {
             PhotoOwnership::query()
@@ -236,10 +349,8 @@ pub async fn show(exhibition: Exhibition, auth: Auth<User>) -> laravel::Result<P
         .map(|item| {
             let photo = (*item.photo).clone();
             let added_by_name = item.added_by.name.clone();
-            let auction_id = auctions
-                .iter()
-                .find(|auction| auction.photo_id == item.photo_id)
-                .map(|auction| auction.id);
+            let auction = auction_by_photo.get(&item.photo_id).cloned();
+            let auction_id = auction.as_ref().map(|auction| auction.id);
             let can_remove = is_host || Some(item.added_by_id) == viewer_id || owner_photo_ids.contains(&item.photo_id);
 
             ExhibitionItemView {
@@ -251,10 +362,84 @@ pub async fn show(exhibition: Exhibition, auth: Auth<User>) -> laravel::Result<P
                 added_by_name,
                 photo,
                 auction_id,
+                auction,
                 can_remove,
             }
         })
         .collect::<Vec<_>>();
+
+    let now = laravel::now().timestamp();
+    let stats = if can_manage {
+        let views = ExhibitionView::query()
+            .filter(ExhibitionView::exhibition_id.eq(exhibition.id))
+            .count()
+            .await?;
+        let visitors = if views == 0 {
+            0
+        } else {
+            let visitors: Option<i64> = db::table("exhibition_views")
+                .filter(col("exhibition_id").eq(exhibition.id))
+                .select([col("visitor_id").count_distinct().alias("visitors")])
+                .value("visitors")
+                .await?;
+
+            visitors.unwrap_or(0).max(0) as u64
+        };
+        let bidders = if auction_ids.is_empty() {
+            0
+        } else {
+            let bidders: Option<i64> = db::table("bids")
+                .filter(col("auction_id").is_in(&auction_ids))
+                .select([col("user_id").count_distinct().alias("bidders")])
+                .value("bidders")
+                .await?;
+
+            bidders.unwrap_or(0).max(0) as u64
+        };
+        let bids = auction_summaries.values().map(|summary| summary.bid_count).sum::<u64>();
+        let works_with_bids = auction_summaries
+            .values()
+            .filter(|summary| summary.bid_count > 0)
+            .count() as u64;
+        let active_auctions = auction_summaries
+            .values()
+            .filter(|summary| matches!(summary.status, AuctionStatus::Live))
+            .count() as u64;
+        let current_bid_total_cents = auction_summaries
+            .values()
+            .map(|summary| summary.current_bid_cents.unwrap_or(0))
+            .sum::<i64>();
+        let top_bid = auction_summaries
+            .values()
+            .filter_map(|summary| summary.current_bid_cents.map(|amount| (summary, amount)))
+            .max_by_key(|(_, amount)| *amount)
+            .and_then(|(summary, amount)| {
+                items
+                    .iter()
+                    .find(|item| item.photo_id == summary.photo_id)
+                    .map(|item| TopBid {
+                        auction_id: summary.id,
+                        photo_id: summary.photo_id,
+                        title: item.photo.title.clone(),
+                        amount_cents: amount,
+                        bid_count: summary.bid_count,
+                        currency: summary.currency.clone(),
+                    })
+            });
+
+        Some(ExhibitionStats {
+            views,
+            visitors,
+            works_with_bids,
+            active_auctions,
+            bids,
+            bidders,
+            current_bid_total_cents,
+            top_bid,
+        })
+    } else {
+        None
+    };
 
     let members = raw_members
         .into_iter()
@@ -314,6 +499,8 @@ pub async fn show(exhibition: Exhibition, auth: Auth<User>) -> laravel::Result<P
         None => Vec::new(),
     };
 
+    let phase = exhibition.phase_at(now);
+
     head::merge(
         Head::new().title(&exhibition.title).description(
             exhibition
@@ -327,6 +514,8 @@ pub async fn show(exhibition: Exhibition, auth: Auth<User>) -> laravel::Result<P
         "Exhibitions/Show",
         props! {
             exhibition,
+            phase,
+            stats,
             items,
             members,
             my_photos,
@@ -386,6 +575,30 @@ pub async fn destroy(exhibition: Exhibition, user: Authenticated<User>) -> larav
     inertia::flash("toast", "Exhibition deleted.")?;
 
     Ok(Redirect::to("/exhibitions"))
+}
+
+fn phase_rank(phase: ExhibitionPhase) -> u8 {
+    match phase {
+        ExhibitionPhase::Live => 0,
+        ExhibitionPhase::Upcoming => 1,
+        ExhibitionPhase::Draft => 2,
+        ExhibitionPhase::Ended => 3,
+    }
+}
+
+fn should_track_view(session: &Session, exhibition_id: i64) -> bool {
+    let key = format!("exhibition_viewed:{exhibition_id}");
+    let now = laravel::now().timestamp().as_second();
+
+    if let Some(last_seen) = session.get::<i64>(&key)
+        && now - last_seen < 1_800
+    {
+        return false;
+    }
+
+    session.put(&key, now);
+
+    true
 }
 
 fn parse_datetime(value: Option<&str>) -> laravel::Result<Option<laravel::time::Timestamp>> {

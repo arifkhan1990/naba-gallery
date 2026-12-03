@@ -6,7 +6,10 @@ use laravel::prelude::*;
 use laravel::url;
 use serde::Serialize;
 
-use crate::models::{Collection, ColorFamily, Favorite, Orientation, Photo, PhotoSource, Tag};
+use crate::models::{
+    Auction, AuctionStatus, Collection, ColorFamily, Exhibition, ExhibitionStatus, ExhibitionVisibility, Favorite,
+    Orientation, Photo, PhotoSource, Tag,
+};
 use crate::services::storage as gallery_storage;
 
 #[laravel::query]
@@ -40,6 +43,32 @@ struct TagChip {
     photos_count: u64,
 }
 
+#[derive(Serialize)]
+struct LiveRoom {
+    id: i64,
+    title: String,
+    slug: String,
+    cover: Option<String>,
+    host_name: String,
+    items_count: u64,
+    starts_at: Option<laravel::time::Timestamp>,
+    ends_at: Option<laravel::time::Timestamp>,
+}
+
+#[derive(Serialize)]
+struct LiveAuction {
+    id: i64,
+    photo_id: i64,
+    photo_slug: String,
+    title: String,
+    storage_path: String,
+    currency: String,
+    current_bid_cents: Option<i64>,
+    starting_bid_cents: i64,
+    bid_count: u64,
+    ends_at: laravel::time::Timestamp,
+}
+
 pub async fn index(Query(filters): Query<Filters>) -> laravel::Result<Page> {
     let stats = Stats {
         photos: Photo::query().count().await?,
@@ -70,6 +99,56 @@ pub async fn index(Query(filters): Query<Filters>) -> laravel::Result<Page> {
         .get()
         .await?;
 
+    let now = laravel::now().timestamp();
+    let live_rooms = Exhibition::query()
+        .filter(Exhibition::status.eq(ExhibitionStatus::Live))
+        .filter(Exhibition::visibility.eq(ExhibitionVisibility::Public))
+        .filter(Exhibition::starts_at.is_null() | Exhibition::starts_at.le(now))
+        .filter(Exhibition::ends_at.is_null() | Exhibition::ends_at.gt(now))
+        .with((Exhibition::user, Exhibition::cover))
+        .with_count(Exhibition::items)
+        .order_by(Exhibition::created_at.desc())
+        .limit(3)
+        .get()
+        .await?
+        .into_iter()
+        .map(|exhibition| LiveRoom {
+            id: exhibition.id,
+            title: exhibition.title,
+            slug: exhibition.slug,
+            cover: exhibition.cover.as_ref().map(|photo| photo.storage_path.clone()),
+            host_name: exhibition.user.name.clone(),
+            items_count: exhibition.items.count(),
+            starts_at: exhibition.starts_at,
+            ends_at: exhibition.ends_at,
+        })
+        .collect::<Vec<_>>();
+
+    let live_auctions = Auction::query()
+        .filter(Auction::status.is_in([AuctionStatus::Scheduled, AuctionStatus::Live]))
+        .filter(Auction::starts_at.le(now))
+        .filter(Auction::ends_at.gt(now))
+        .with(Auction::photo)
+        .with_count(Auction::bids)
+        .order_by(Auction::ends_at)
+        .limit(4)
+        .get()
+        .await?
+        .into_iter()
+        .map(|auction| LiveAuction {
+            id: auction.id,
+            photo_id: auction.photo_id,
+            photo_slug: auction.photo.slug.clone(),
+            title: auction.photo.title.clone(),
+            storage_path: auction.photo.storage_path.clone(),
+            currency: auction.currency,
+            current_bid_cents: auction.current_bid_cents,
+            starting_bid_cents: auction.starting_bid_cents,
+            bid_count: auction.bids.count(),
+            ends_at: auction.ends_at,
+        })
+        .collect::<Vec<_>>();
+
     head::merge(explore_head(&featured));
 
     let scroll_filters = filters.clone();
@@ -81,6 +160,8 @@ pub async fn index(Query(filters): Query<Filters>) -> laravel::Result<Page> {
             stats,
             tags,
             featured,
+            live_rooms,
+            live_auctions,
             photos => inertia::scroll_with(move || async move {
                 let page = apply_filters(Photo::query(), &scroll_filters)
                     .with(Photo::tags)

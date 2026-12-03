@@ -1,14 +1,50 @@
 import { useState } from 'react';
 import { Link } from '@inertiajs/react';
-import { ArrowRight, Camera, Heart, Images, Sparkles, Tag as TagIcon } from 'lucide-react';
+import {
+    ArrowRight,
+    Camera,
+    Gavel,
+    Heart,
+    Images,
+    Presentation,
+    Radio,
+    Sparkles,
+    Tag as TagIcon,
+    Timer,
+} from 'lucide-react';
 
 import Layout from '../../components/Layout';
+import Countdown from '../../components/exhibitions/Countdown';
 import FilterBar from '../../components/gallery/FilterBar';
 import InfinitePhotoGrid from '../../components/gallery/InfinitePhotoGrid';
 import Lightbox from '../../components/gallery/Lightbox';
 import SmartImage from '../../components/gallery/SmartImage';
 import type { CursorPaginator, Filters, Photo, PhotoStats, TagChip } from '../../types';
-import { formatCount, photoAsset, photoWebpSrcSet, sourceLabel } from '../../lib/utils';
+import { formatCount, formatMoney, photoAsset, photoWebpSrcSet, sourceLabel } from '../../lib/utils';
+
+interface LiveRoom {
+    id: number;
+    title: string;
+    slug: string;
+    cover: string | null;
+    host_name: string;
+    items_count: number;
+    starts_at: string | null;
+    ends_at: string | null;
+}
+
+interface LiveAuction {
+    id: number;
+    photo_id: number;
+    photo_slug: string;
+    title: string;
+    storage_path: string;
+    currency: string;
+    current_bid_cents: number | null;
+    starting_bid_cents: number;
+    bid_count: number;
+    ends_at: string;
+}
 
 interface Props {
     photos: CursorPaginator<Photo>;
@@ -16,9 +52,11 @@ interface Props {
     stats: PhotoStats;
     tags: TagChip[];
     featured: Photo[];
+    live_rooms: LiveRoom[];
+    live_auctions: LiveAuction[];
 }
 
-export default function GalleryIndex({ photos, filters, stats, tags, featured }: Props) {
+export default function GalleryIndex({ photos, filters, stats, tags, featured, live_rooms, live_auctions }: Props) {
     const [lightbox, setLightbox] = useState<number | null>(null);
     const activePhoto = lightbox !== null ? photos.data[lightbox] : null;
 
@@ -74,6 +112,123 @@ export default function GalleryIndex({ photos, filters, stats, tags, featured }:
                     <HeroCollage photos={featured} />
                 </div>
             </section>
+
+            {live_rooms.length > 0 && (
+                <section className="mx-auto w-full max-w-[1600px] px-4 pt-8 sm:px-6 lg:px-8">
+                    <div className="flex flex-wrap items-end justify-between gap-3">
+                        <div>
+                            <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-red-500">
+                                <Radio className="size-3.5" />
+                                Happening now
+                            </div>
+                            <h2 className="mt-2 font-display text-3xl tracking-tight">Live exhibitions</h2>
+                        </div>
+                        <Link
+                            href="/exhibitions"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-accent"
+                        >
+                            All rooms
+                            <ArrowRight className="size-3.5" />
+                        </Link>
+                    </div>
+                    <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                        {live_rooms.map((room) => (
+                            <Link
+                                key={room.id}
+                                href={`/exhibitions/${room.slug}`}
+                                className="group flex items-center gap-3 overflow-hidden rounded-2xl border border-line bg-surface p-2 transition hover:border-accent/50"
+                            >
+                                <div className="relative size-20 shrink-0 overflow-hidden rounded-xl bg-panel">
+                                    {room.cover ? (
+                                        <img
+                                            src={`/images/${room.cover}/thumb.jpg`}
+                                            alt=""
+                                            className="size-full object-cover transition duration-700 group-hover:scale-105"
+                                        />
+                                    ) : (
+                                        <div className="flex size-full items-center justify-center">
+                                            <Presentation className="size-6 text-muted/30" />
+                                        </div>
+                                    )}
+                                    <span className="absolute left-1.5 top-1.5 flex size-2 rounded-full bg-red-500 ring-2 ring-white/60" />
+                                </div>
+                                <div className="min-w-0 flex-1 py-1">
+                                    <p className="truncate font-display text-xl leading-tight">{room.title}</p>
+                                    <p className="truncate text-[11px] text-muted">
+                                        {room.host_name} · {room.items_count} work
+                                        {room.items_count === 1 ? '' : 's'}
+                                    </p>
+                                    <p className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-red-500">
+                                        <Radio className="size-3" />
+                                        <Countdown to={room.ends_at} prefix="closes in " endedLabel="closing" />
+                                    </p>
+                                </div>
+                            </Link>
+                        ))}
+                    </div>
+                </section>
+            )}
+
+            {live_auctions.length > 0 && (
+                <section className="mx-auto w-full max-w-[1600px] px-4 pt-8 sm:px-6 lg:px-8">
+                    <div className="flex flex-wrap items-end justify-between gap-3">
+                        <div>
+                            <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-accent">
+                                <Gavel className="size-3.5" />
+                                Ownership market
+                            </div>
+                            <h2 className="mt-2 font-display text-3xl tracking-tight">Auctions closing soon</h2>
+                        </div>
+                        <Link
+                            href="/my-bids"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-accent"
+                        >
+                            My bids
+                            <ArrowRight className="size-3.5" />
+                        </Link>
+                    </div>
+                    <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        {live_auctions.map((auction) => (
+                            <Link
+                                key={auction.id}
+                                href={`/auctions/${auction.id}`}
+                                className="group overflow-hidden rounded-2xl border border-line bg-surface transition hover:border-accent/50"
+                            >
+                                <div className="relative aspect-[4/3] bg-panel">
+                                    <img
+                                        src={`/images/${auction.storage_path}/medium.jpg`}
+                                        alt={auction.title}
+                                        className="size-full object-cover transition duration-700 group-hover:scale-[1.03]"
+                                    />
+                                    <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-1 text-[10px] font-semibold text-white backdrop-blur">
+                                        <Timer className="size-3" />
+                                        <Countdown to={auction.ends_at} prefix="ends in " endedLabel="closing" />
+                                    </span>
+                                </div>
+                                <div className="p-3">
+                                    <p className="truncate font-display text-lg leading-tight">{auction.title}</p>
+                                    <div className="mt-1.5 flex items-end justify-between gap-2">
+                                        <div>
+                                            <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-muted">
+                                                Current bid
+                                            </p>
+                                            <p className="font-display text-xl tabular-nums">
+                                                {formatMoney(
+                                                    auction.current_bid_cents ?? auction.starting_bid_cents,
+                                                    auction.currency,
+                                                )}
+                                            </p>
+                                        </div>
+                                        <span className="text-[10px] text-muted">
+                                            {auction.bid_count} bid{auction.bid_count === 1 ? '' : 's'}
+                                        </span>
+                                    </div>
+                                </div>
+                            </Link>
+                        ))}
+                    </div>
+                </section>
+            )}
 
             <FilterBar filters={filters} tags={tags} />
 

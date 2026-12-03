@@ -1,10 +1,34 @@
 import { useMemo, useState } from 'react';
-import { Link, router, useForm } from '@inertiajs/react';
-import { CalendarDays, Gavel, Globe2, Loader2, Lock, Plus, Send, Sparkles, Trash2, Users } from 'lucide-react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
+import {
+    CalendarDays,
+    Eye,
+    Gavel,
+    Globe2,
+    Loader2,
+    Lock,
+    Plus,
+    Send,
+    Sparkles,
+    Trash2,
+    TrendingUp,
+    Trophy,
+    Users,
+} from 'lucide-react';
 
 import Layout from '../../components/Layout';
-import type { Exhibition, ExhibitionItemView, ExhibitionMemberView, Photo } from '../../types';
-import { formatDateTime, localInputToIso } from '../../lib/utils';
+import AuctionPanel from '../../components/auctions/AuctionPanel';
+import PhaseBadge from '../../components/exhibitions/PhaseBadge';
+import type {
+    Exhibition,
+    ExhibitionItemView,
+    ExhibitionMemberView,
+    ExhibitionPhase,
+    ExhibitionStats,
+    Photo,
+    SharedProps,
+} from '../../types';
+import { formatDateTime, formatMoney, localInputToIso } from '../../lib/utils';
 
 interface CollectionOption {
     id: number;
@@ -14,6 +38,8 @@ interface CollectionOption {
 
 interface Props {
     exhibition: Exhibition;
+    phase: ExhibitionPhase;
+    stats: ExhibitionStats | null;
     items: ExhibitionItemView[];
     members: ExhibitionMemberView[];
     my_photos: Photo[];
@@ -26,6 +52,8 @@ interface Props {
 
 export default function ExhibitionShow({
     exhibition,
+    phase,
+    stats,
     items,
     members,
     my_photos,
@@ -35,6 +63,9 @@ export default function ExhibitionShow({
     can_manage,
     viewer,
 }: Props) {
+    const page = usePage();
+    const shared = page.props as unknown as SharedProps;
+    const money = shared.money;
     const [editing, setEditing] = useState(false);
     const [adding, setAdding] = useState(false);
     const [collectionFilter, setCollectionFilter] = useState('');
@@ -122,9 +153,7 @@ export default function ExhibitionShow({
                     <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
                     <div className="absolute inset-x-0 bottom-0 p-5 text-white sm:p-8">
                         <div className="flex flex-wrap items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-white/70">
-                            <span className="rounded-full bg-white/15 px-2.5 py-1 backdrop-blur">
-                                {exhibition.status}
-                            </span>
+                            <PhaseBadge phase={phase} startsAt={exhibition.starts_at} endsAt={exhibition.ends_at} />
                             <span className="flex items-center gap-1">
                                 {exhibition.visibility === 'public' ? (
                                     <Globe2 className="size-3" />
@@ -137,6 +166,7 @@ export default function ExhibitionShow({
                                 <span className="flex items-center gap-1">
                                     <CalendarDays className="size-3" />
                                     {formatDateTime(exhibition.starts_at)}
+                                    {exhibition.ends_at ? ` → ${formatDateTime(exhibition.ends_at)}` : ''}
                                 </span>
                             )}
                         </div>
@@ -201,6 +231,62 @@ export default function ExhibitionShow({
                         </span>
                     )}
                 </div>
+
+                {can_manage && stats && (
+                    <div className="mt-4 rounded-2xl border border-line bg-surface p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted">
+                                <TrendingUp className="size-3.5 text-accent" />
+                                Room pulse
+                            </div>
+                            <span className="text-[10px] text-muted">Only the host and exhibitors see this</span>
+                        </div>
+                        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                            <PulseStat
+                                icon={Eye}
+                                label="Visitors"
+                                value={stats.visitors}
+                                hint={`${stats.views} room view${stats.views === 1 ? '' : 's'}`}
+                            />
+                            <PulseStat
+                                icon={Gavel}
+                                label="Bids"
+                                value={stats.bids}
+                                hint={`${stats.bidders} bidder${stats.bidders === 1 ? '' : 's'}`}
+                            />
+                            <PulseStat
+                                icon={TrendingUp}
+                                label="Bid value"
+                                value={formatMoney(stats.current_bid_total_cents, money.currency)}
+                                hint={`${stats.active_auctions} live auction${stats.active_auctions === 1 ? '' : 's'} now`}
+                            />
+                            <PulseStat
+                                icon={Users}
+                                label="Works with bids"
+                                value={`${stats.works_with_bids}/${items.length}`}
+                                hint="photographs drawing bids"
+                            />
+                        </div>
+                        {stats.top_bid ? (
+                            <Link
+                                href={`/auctions/${stats.top_bid.auction_id}`}
+                                className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-accent/30 bg-accent/5 px-3 py-2 text-xs transition hover:border-accent"
+                            >
+                                <Trophy className="size-3.5 text-accent" />
+                                <span className="font-semibold">Top bid:</span>
+                                <span className="min-w-0 flex-1 truncate">{stats.top_bid.title}</span>
+                                <span className="font-display text-lg tabular-nums">
+                                    {formatMoney(stats.top_bid.amount_cents, stats.top_bid.currency)}
+                                </span>
+                                <span className="text-[10px] text-muted">{stats.top_bid.bid_count} bids</span>
+                            </Link>
+                        ) : (
+                            <p className="mt-3 rounded-xl border border-dashed border-line px-3 py-2 text-[11px] text-muted">
+                                No bids yet. Start an auction on a work you own and collectors will see it here.
+                            </p>
+                        )}
+                    </div>
+                )}
 
                 {editing && is_host && (
                     <form
@@ -403,14 +489,13 @@ export default function ExhibitionShow({
                                     </p>
 
                                     <div className="mt-3">
-                                        {item.auction_id ? (
-                                            <Link
-                                                href={`/auctions/${item.auction_id}`}
-                                                className="inline-flex h-8 items-center gap-1.5 rounded-full bg-accent px-3 text-[11px] font-semibold text-accent-ink"
-                                            >
-                                                <Gavel className="size-3" />
-                                                Bid on ownership
-                                            </Link>
+                                        {item.auction ? (
+                                            <AuctionPanel
+                                                auction={item.auction}
+                                                money={money}
+                                                viewer={viewer}
+                                                compact
+                                            />
                                         ) : viewer && owned_ids.includes(item.photo_id) ? (
                                             <Link
                                                 href={`/auctions/create?photo_id=${item.photo_id}&exhibition_id=${exhibition.id}`}
@@ -498,6 +583,29 @@ export default function ExhibitionShow({
                 </div>
             </section>
         </Layout>
+    );
+}
+
+function PulseStat({
+    icon: Icon,
+    label,
+    value,
+    hint,
+}: {
+    icon: React.ComponentType<{ className?: string }>;
+    label: string;
+    value: string | number;
+    hint: string;
+}) {
+    return (
+        <div className="rounded-xl border border-line bg-canvas px-3 py-2.5">
+            <p className="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-[0.16em] text-muted">
+                <Icon className="size-3" />
+                {label}
+            </p>
+            <p className="mt-1 font-display text-2xl leading-tight tabular-nums">{value}</p>
+            <p className="text-[10px] text-muted">{hint}</p>
+        </div>
     );
 }
 

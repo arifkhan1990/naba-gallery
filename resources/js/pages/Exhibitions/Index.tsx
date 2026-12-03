@@ -1,18 +1,42 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useForm } from '@inertiajs/react';
-import { ArrowRight, Globe2, Lock, Loader2, Plus, Presentation, Users } from 'lucide-react';
+import { ArrowRight, Gavel, Globe2, Lock, Loader2, Plus, Presentation, Radio, Users } from 'lucide-react';
 
 import Layout from '../../components/Layout';
-import type { ExhibitionCard } from '../../types';
-import { localInputToIso } from '../../lib/utils';
+import PhaseBadge from '../../components/exhibitions/PhaseBadge';
+import type { ExhibitionCard, ExhibitionPhase } from '../../types';
+import { formatMoney, localInputToIso } from '../../lib/utils';
 
 interface Props {
     exhibitions: ExhibitionCard[];
     viewer: number | null;
 }
 
+type PhaseFilter = 'all' | ExhibitionPhase;
+
 export default function ExhibitionsIndex({ exhibitions, viewer }: Props) {
     const [creating, setCreating] = useState(false);
+    const [filter, setFilter] = useState<PhaseFilter>('all');
+    const liveCount = exhibitions.filter((exhibition) => exhibition.phase === 'live').length;
+    const filters = useMemo(
+        () =>
+            [
+                { value: 'all' as const, label: 'All rooms', count: exhibitions.length },
+                { value: 'live' as const, label: 'Live now', count: liveCount },
+                {
+                    value: 'upcoming' as const,
+                    label: 'Upcoming',
+                    count: exhibitions.filter((exhibition) => exhibition.phase === 'upcoming').length,
+                },
+                {
+                    value: 'ended' as const,
+                    label: 'Ended',
+                    count: exhibitions.filter((exhibition) => exhibition.phase === 'ended').length,
+                },
+            ].filter((entry) => entry.value === 'all' || entry.count > 0),
+        [exhibitions, liveCount],
+    );
+    const visible = filter === 'all' ? exhibitions : exhibitions.filter((exhibition) => exhibition.phase === filter);
     const form = useForm({
         title: '',
         description: '',
@@ -51,6 +75,12 @@ export default function ExhibitionsIndex({ exhibitions, viewer }: Props) {
                             A room is shared. Invite other photographers and collectors to exhibit their own work beside
                             yours, then let visitors bid on ownership in timed auctions.
                         </p>
+                        {liveCount > 0 && (
+                            <p className="mt-4 inline-flex items-center gap-2 rounded-full border border-red-300/40 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 dark:bg-red-950/30 dark:text-red-300">
+                                <Radio className="size-3.5" />
+                                {liveCount} exhibition{liveCount === 1 ? '' : 's'} open right now
+                            </p>
+                        )}
                     </div>
 
                     {viewer && (
@@ -132,16 +162,39 @@ export default function ExhibitionsIndex({ exhibitions, viewer }: Props) {
             </section>
 
             <section className="mx-auto w-full max-w-[1600px] px-4 pb-12 sm:px-6 lg:px-8">
-                {exhibitions.length === 0 ? (
+                {exhibitions.length > 0 && (
+                    <div className="mb-5 flex flex-wrap items-center gap-2">
+                        {filters.map((entry) => (
+                            <button
+                                key={entry.value}
+                                type="button"
+                                onClick={() => setFilter(entry.value)}
+                                className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition ${
+                                    filter === entry.value
+                                        ? 'border-ink bg-ink text-canvas'
+                                        : 'border-line bg-surface text-muted hover:border-ink/30 hover:text-ink'
+                                }`}
+                            >
+                                {entry.label}
+                                <span className="text-[10px] opacity-60">{entry.count}</span>
+                            </button>
+                        ))}
+                    </div>
+                )}
+                {visible.length === 0 ? (
                     <div className="rounded-3xl border border-dashed border-line bg-surface px-6 py-24 text-center">
                         <Presentation className="mx-auto size-10 text-muted/30" />
-                        <h2 className="mt-5 font-display text-3xl">No rooms yet</h2>
+                        <h2 className="mt-5 font-display text-3xl">
+                            {exhibitions.length === 0 ? 'No rooms yet' : 'Nothing in this view'}
+                        </h2>
                         <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted">
-                            {viewer
-                                ? 'Create the first exhibition, add photographs you own, then invite a co-exhibitor.'
-                                : 'Sign in to open a room of your own.'}
+                            {exhibitions.length === 0
+                                ? viewer
+                                    ? 'Create the first exhibition, add photographs you own, then invite a co-exhibitor.'
+                                    : 'Sign in to open a room of your own.'
+                                : 'Try another filter, or open a room that is live now.'}
                         </p>
-                        {!viewer && (
+                        {exhibitions.length === 0 && !viewer && (
                             <Link href="/login" className="mt-5 inline-flex text-sm font-semibold text-accent">
                                 Sign in to exhibit →
                             </Link>
@@ -149,7 +202,7 @@ export default function ExhibitionsIndex({ exhibitions, viewer }: Props) {
                     </div>
                 ) : (
                     <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-                        {exhibitions.map((exhibition) => (
+                        {visible.map((exhibition) => (
                             <article
                                 key={exhibition.id}
                                 className="group overflow-hidden rounded-2xl border border-line bg-surface"
@@ -167,9 +220,19 @@ export default function ExhibitionsIndex({ exhibitions, viewer }: Props) {
                                                 <Presentation className="size-10 text-muted/25" />
                                             </div>
                                         )}
-                                        <span className="absolute left-3 top-3 rounded-full bg-black/55 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-white backdrop-blur-md">
-                                            {exhibition.status}
-                                        </span>
+                                        <PhaseBadge
+                                            phase={exhibition.phase}
+                                            startsAt={exhibition.starts_at}
+                                            endsAt={exhibition.ends_at}
+                                            className="absolute left-3 top-3"
+                                        />
+                                        {exhibition.live_auctions_count > 0 && (
+                                            <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-[10px] font-semibold text-white backdrop-blur-md">
+                                                <Gavel className="size-3" />
+                                                {exhibition.live_auctions_count} auction
+                                                {exhibition.live_auctions_count === 1 ? '' : 's'}
+                                            </span>
+                                        )}
                                     </div>
                                 </Link>
                                 <div className="p-4">
@@ -194,6 +257,14 @@ export default function ExhibitionsIndex({ exhibitions, viewer }: Props) {
                                     {exhibition.description && (
                                         <p className="mt-3 line-clamp-2 text-xs leading-relaxed text-muted">
                                             {exhibition.description}
+                                        </p>
+                                    )}
+                                    {exhibition.live_auctions_count > 0 && (
+                                        <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-accent/10 px-2.5 py-1 text-[10px] font-semibold text-accent">
+                                            <Gavel className="size-3" />
+                                            {formatMoney(exhibition.current_bid_total_cents)} on the table across{' '}
+                                            {exhibition.live_auctions_count} auction
+                                            {exhibition.live_auctions_count === 1 ? '' : 's'}
                                         </p>
                                     )}
                                     <div className="mt-4 flex items-center justify-between text-[11px] text-muted">

@@ -14,6 +14,7 @@ pub mod favorites;
 pub mod gallery;
 pub mod legal;
 pub mod media;
+pub mod my_bids;
 pub mod payments;
 pub mod photo_favorites;
 pub mod photos;

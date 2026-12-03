@@ -5,7 +5,7 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     about, admin, auctions, auth, bids, collection_photos, collections, exhibition_invitations, exhibition_items,
-    exhibition_members, exhibition_publications, exhibitions, favorites, gallery, legal, media, payments,
+    exhibition_members, exhibition_publications, exhibitions, favorites, gallery, legal, media, my_bids, payments,
     photo_favorites, photos, seo, studio,
 };
 use crate::http::middleware::require_admin;
@@ -84,6 +84,7 @@ pub fn routes(route: &mut Router) {
         .without_middleware::<PreventRequestForgery>();
 
     route.middleware(Authenticate).group(|route| {
+        route.get("/my-bids", my_bids::index);
         route.get("/studio", studio::dashboard::show);
         route.get("/studio/photos", studio::photos::index);
         route

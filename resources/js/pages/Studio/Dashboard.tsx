@@ -118,7 +118,7 @@ export default function StudioDashboard({ stats, wallet, photos, auctions, invit
                             value={stats.exhibitions + stats.co_exhibitions}
                             href="/exhibitions"
                         />
-                        <Stat icon={Gavel} label="Bids placed" value={stats.bids} href="/studio/wallet" />
+                        <Stat icon={Gavel} label="Bids placed" value={stats.bids} href="/my-bids" />
                     </div>
                 </div>
 

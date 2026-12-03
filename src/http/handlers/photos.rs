@@ -35,6 +35,12 @@ pub async fn show(photo: Photo, auth: Auth<User>) -> laravel::Result<Page> {
         .filter(Auction::status.is_in([AuctionStatus::Scheduled, AuctionStatus::Live]))
         .first()
         .await?;
+    let active_auction = match active_auction {
+        Some(auction) => crate::actions::auctions::summaries(&[auction.id], viewer.as_ref().map(|user| user.id))
+            .await?
+            .remove(&auction.id),
+        None => None,
+    };
 
     let description = photo.description.clone().unwrap_or_else(|| match photo.source {
         crate::models::PhotoSource::Upload => {

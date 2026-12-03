@@ -156,6 +156,9 @@ pub async fn show(auction: Auction, auth: Auth<User>) -> laravel::Result<Page> {
         .await?;
 
     let viewer = auth.user().await?;
+    let summary = crate::actions::auctions::summaries(&[auction.id], viewer.as_ref().map(|user| user.id))
+        .await?
+        .remove(&auction.id);
     let is_seller = viewer.as_ref().is_some_and(|user| user.id == auction.seller_id);
     let is_winner = viewer.as_ref().is_some_and(|user| auction.winner_id == Some(user.id));
     let can_bid = viewer
@@ -189,6 +192,7 @@ pub async fn show(auction: Auction, auth: Auth<User>) -> laravel::Result<Page> {
         "Auctions/Show",
         props! {
             auction,
+            summary,
             photo,
             seller,
             exhibition,
