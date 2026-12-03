@@ -34,16 +34,18 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_middleware(|middleware, _| {
             middleware
-                .trust_proxies([
-                    "10.0.0.0/8",
-                    "172.16.0.0/12",
-                    "192.168.0.0/16",
-                    "127.0.0.1/32",
-                ])
+                .trust_proxies(["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.1/32"])
                 .web(|web| {
                     web.append(inertia::middleware(HandleInertiaRequests))
                         .append(example_middleware);
                 });
+        })
+        .with_services(|app| {
+            app.mail().extend("smtp", async |app, _mailer| {
+                let settings = app.config().section::<crate::config::Smtp>().clone();
+
+                crate::mail::SmtpTransport::new(&settings)
+            });
         })
 }
 
