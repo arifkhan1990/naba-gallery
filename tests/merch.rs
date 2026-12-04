@@ -609,6 +609,12 @@ async fn the_merch_admin_console_is_admin_only(app: Application) -> laravel::Res
         .await
         .assert_forbidden();
 
+    app.post("/admin/merch/products")
+        .acting_as(&member)
+        .json(new_product_payload())
+        .await
+        .assert_forbidden();
+
     app.get("/admin/merch/products")
         .acting_as(&admin)
         .await
@@ -616,6 +622,13 @@ async fn the_merch_admin_console_is_admin_only(app: Application) -> laravel::Res
         .assert_inertia()
         .component("Admin/Merch/Products")
         .has("products.0.market_configs");
+
+    app.get("/admin/merch/products/create")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Admin/Merch/CreateProduct");
 
     app.get(format!("/admin/merch/products/{}/edit", fixture.product.id))
         .acting_as(&admin)
@@ -693,6 +706,154 @@ async fn an_admin_can_edit_catalogue_pricing(app: Application) -> laravel::Resul
     assert!(product.featured);
 
     Ok(())
+}
+
+#[laravel::test]
+async fn an_admin_can_create_a_product_with_markets_and_variants(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().state(|user, _| user.is_admin(true)).create().await?;
+
+    app.post("/admin/merch/products")
+        .acting_as(&admin)
+        .json(new_product_payload())
+        .await
+        .assert_redirect_contains("/admin/merch/products/");
+
+    let product = MerchProduct::first_where(MerchProduct::name.eq("Silk scarf"))
+        .await?
+        .expect("the product was created");
+    assert_eq!(product.slug, "silk-scarf");
+    assert!(product.active);
+    assert!(product.featured);
+    assert_eq!(product.print_px_width, 2_400);
+
+    let markets = MerchMarketConfig::query()
+        .filter(MerchMarketConfig::product_id.eq(product.id))
+        .get()
+        .await?;
+    assert_eq!(markets.len(), 2);
+    assert!(markets.iter().any(|market| {
+        market.region == MerchRegion::Bd
+            && market.currency == "BDT"
+            && market.fulfillment_provider == FulfillmentProvider::LocalVendor
+    }));
+    assert!(markets.iter().any(|market| {
+        market.region == MerchRegion::Global
+            && market.currency == "USD"
+            && market.fulfillment_provider == FulfillmentProvider::Printful
+    }));
+
+    let variant = MerchVariant::first_where(MerchVariant::product_id.eq(product.id))
+        .await?
+        .expect("the variant was created");
+    assert_eq!(variant.sku, "silk-scarf-black");
+    assert_eq!(variant.provider_sku.as_deref(), Some("PF-123"));
+    assert_eq!(variant.price_delta_cents, 2_500);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn creating_a_product_rejects_invalid_markets_and_duplicate_skus(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().state(|user, _| user.is_admin(true)).create().await?;
+
+    let mut payload = new_product_payload();
+    payload["bd"]["unit_cost_cents"] = serde_json::json!(200_000);
+    app.post("/admin/merch/products")
+        .acting_as(&admin)
+        .json(payload)
+        .await
+        .assert_invalid(&["bd.unit_cost_cents"]);
+
+    let mut payload = new_product_payload();
+    payload["global"]["estimated_days_max"] = serde_json::json!(2);
+    app.post("/admin/merch/products")
+        .acting_as(&admin)
+        .json(payload)
+        .await
+        .assert_invalid(&["global.estimated_days_max"]);
+
+    let mut payload = new_product_payload();
+    payload["variants"] = serde_json::json!([new_variant_payload("same-sku"), new_variant_payload("same-sku")]);
+    app.post("/admin/merch/products")
+        .acting_as(&admin)
+        .json(payload)
+        .await
+        .assert_invalid(&["variants.1.sku"]);
+
+    assert!(
+        MerchProduct::first_where(MerchProduct::name.eq("Silk scarf"))
+            .await?
+            .is_none()
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_admin_can_add_a_variant_to_an_existing_product(app: Application) -> laravel::Result<()> {
+    let fixture = fixture().await?;
+    let admin = User::factory().state(|user, _| user.is_admin(true)).create().await?;
+
+    app.post(format!("/admin/merch/products/{}/variants", fixture.product.id))
+        .acting_as(&admin)
+        .json(new_variant_payload("test-tee-l"))
+        .await
+        .assert_redirect();
+
+    let variant = MerchVariant::first_where(MerchVariant::sku.eq("test-tee-l"))
+        .await?
+        .expect("the variant was added");
+    assert_eq!(variant.product_id, fixture.product.id);
+    assert_eq!(variant.name, "Silk white / One size");
+    assert!(variant.active);
+
+    Ok(())
+}
+
+fn new_product_payload() -> serde_json::Value {
+    serde_json::json!({
+        "name": "Silk scarf",
+        "tagline": "Hand-rolled edge.",
+        "description": "A lightweight silk scarf printed with archival ink.",
+        "category": "accessory",
+        "mockup": "poster",
+        "featured": true,
+        "active": true,
+        "print_x": 1_800,
+        "print_y": 1_800,
+        "print_width": 6_400,
+        "print_height": 6_400,
+        "print_px_width": 2_400,
+        "print_px_height": 2_400,
+        "bd": {
+            "base_price_cents": 120_000,
+            "unit_cost_cents": 60_000,
+            "shipping_cents": 8_000,
+            "estimated_days_min": 3,
+            "estimated_days_max": 7
+        },
+        "global": {
+            "base_price_cents": 2_900,
+            "unit_cost_cents": 1_600,
+            "shipping_cents": 700,
+            "estimated_days_min": 7,
+            "estimated_days_max": 14,
+            "fulfillment_provider": "printful"
+        },
+        "variants": [new_variant_payload("silk-scarf-black")]
+    })
+}
+
+fn new_variant_payload(sku: &str) -> serde_json::Value {
+    serde_json::json!({
+        "sku": sku,
+        "name": "Silk white / One size",
+        "color_name": "Silk white",
+        "color_hex": "#f7f7f4",
+        "size": "One size",
+        "price_delta_cents": 2_500,
+        "provider_sku": "PF-123"
+    })
 }
 
 #[laravel::test]

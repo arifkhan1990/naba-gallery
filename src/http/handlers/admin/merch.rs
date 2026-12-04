@@ -1,16 +1,19 @@
+use std::collections::HashSet;
+
 use laravel::head::{self, Head};
 use laravel::http::UploadedFile;
 use laravel::inertia::{self, Page, props};
-use laravel::model::update;
+use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::storage::FileResponse;
 use serde::Serialize;
 
 use crate::actions::merch::{fulfillment, orders};
+use crate::config::Merch;
 use crate::jobs::SubmitMerchFulfillment;
 use crate::models::{
-    FulfillmentProvider, MerchFulfillment, MerchMarketConfig, MerchOrder, MerchOrderItem, MerchProduct, MerchRoyalty,
-    MerchVariant, MerchVendor, User,
+    FulfillmentProvider, MerchCategory, MerchFulfillment, MerchMarketConfig, MerchMockup, MerchOrder, MerchOrderItem,
+    MerchProduct, MerchRegion, MerchRoyalty, MerchVariant, MerchVendor, User,
 };
 
 #[derive(Serialize)]
@@ -120,6 +123,247 @@ pub async fn update_product(
     inertia::flash("toast", "Product updated.")?;
 
     Ok(Redirect::back())
+}
+
+pub async fn create_product() -> laravel::Result<Page> {
+    head::merge(Head::new().title("New merch product"));
+
+    Ok(inertia::render("Admin/Merch/CreateProduct", props! {}))
+}
+
+#[laravel::input]
+pub struct NewMerchMarket {
+    #[validate(required, min_value(1))]
+    pub base_price_cents: i64,
+    #[validate(required, min_value(0))]
+    pub unit_cost_cents: i64,
+    #[serde(default)]
+    #[validate(min_value(0))]
+    pub shipping_cents: i64,
+    #[validate(required, min_value(1), max_value(90))]
+    pub estimated_days_min: i32,
+    #[validate(required, min_value(1), max_value(180))]
+    pub estimated_days_max: i32,
+    pub fulfillment_provider: Option<FulfillmentProvider>,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct NewMerchVariant {
+    #[validate(required, max_length(80))]
+    pub name: String,
+    #[validate(required, max_length(60), unique(MerchVariant::sku))]
+    pub sku: String,
+    #[validate(required, max_length(60))]
+    pub color_name: String,
+    #[validate(required, hex_color)]
+    pub color_hex: String,
+    #[validate(max_length(20))]
+    pub size: Option<String>,
+    #[serde(default)]
+    #[validate(min_value(0))]
+    pub price_delta_cents: i64,
+    #[validate(max_length(120))]
+    pub provider_sku: Option<String>,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct NewMerchProduct {
+    #[validate(required, min_length(2), max_length(140), unique(MerchProduct::name))]
+    pub name: String,
+    #[validate(max_length(180))]
+    pub tagline: Option<String>,
+    #[validate(max_length(2000))]
+    pub description: Option<String>,
+    pub category: MerchCategory,
+    pub mockup: MerchMockup,
+    #[serde(default)]
+    pub featured: bool,
+    #[serde(default)]
+    pub active: bool,
+    #[validate(required, min_value(0), max_value(10000))]
+    pub print_x: i32,
+    #[validate(required, min_value(0), max_value(10000))]
+    pub print_y: i32,
+    #[validate(required, min_value(100), max_value(10000))]
+    pub print_width: i32,
+    #[validate(required, min_value(100), max_value(10000))]
+    pub print_height: i32,
+    #[validate(required, min_value(100), max_value(20000))]
+    pub print_px_width: i32,
+    #[validate(required, min_value(100), max_value(20000))]
+    pub print_px_height: i32,
+    pub bd: NewMerchMarket,
+    pub global: NewMerchMarket,
+    #[validate(required, min_items(1), max_items(20))]
+    pub variants: Vec<NewMerchVariant>,
+}
+
+pub async fn store_product(Valid(input): Valid<NewMerchProduct>) -> laravel::Result<Redirect> {
+    check_market("bd", &input.bd)?;
+    check_market("global", &input.global)?;
+    check_variants(&input.variants)?;
+
+    let slug = unique_product_slug(&input.name).await?;
+    let royalty = laravel::config().section::<Merch>().royalty_percent();
+    let sort_order = MerchProduct::query()
+        .order_by(MerchProduct::sort_order.desc())
+        .first()
+        .await?
+        .map(|product| product.sort_order + 1)
+        .unwrap_or(1);
+
+    let product = laravel::db::transaction(async |_| {
+        let product = create!(MerchProduct {
+            slug: slug.clone(),
+            name: input.name.clone(),
+            tagline: input.tagline.clone(),
+            description: input.description.clone(),
+            category: input.category,
+            mockup: input.mockup,
+            print_x: input.print_x,
+            print_y: input.print_y,
+            print_width: input.print_width,
+            print_height: input.print_height,
+            print_px_width: input.print_px_width,
+            print_px_height: input.print_px_height,
+            default_royalty_percent: royalty,
+            mockup_image_path: None::<String>,
+            featured: input.featured,
+            active: input.active,
+            sort_order,
+        })
+        .await?;
+
+        for (region, market, currency, provider) in [
+            (MerchRegion::Bd, &input.bd, "BDT", FulfillmentProvider::LocalVendor),
+            (
+                MerchRegion::Global,
+                &input.global,
+                "USD",
+                input.global.fulfillment_provider.unwrap_or(FulfillmentProvider::Gelato),
+            ),
+        ] {
+            create!(MerchMarketConfig {
+                product_id: product.id,
+                region,
+                currency: currency.to_owned(),
+                base_price_cents: market.base_price_cents,
+                unit_cost_cents: market.unit_cost_cents,
+                shipping_cents: market.shipping_cents,
+                fulfillment_provider: provider,
+                provider_sku: None::<String>,
+                estimated_days_min: market.estimated_days_min,
+                estimated_days_max: market.estimated_days_max,
+                active: true,
+            })
+            .await?;
+        }
+
+        for variant in &input.variants {
+            create!(MerchVariant {
+                product_id: product.id,
+                sku: variant.sku.trim().to_owned(),
+                name: variant.name.trim().to_owned(),
+                color_name: variant.color_name.trim().to_owned(),
+                color_hex: variant.color_hex.to_owned(),
+                size: variant.size.clone(),
+                price_delta_cents: variant.price_delta_cents,
+                provider_sku: variant.provider_sku.clone(),
+                active: true,
+            })
+            .await?;
+        }
+
+        Ok(product)
+    })
+    .await?;
+
+    inertia::flash("toast", "Product created. Add a mockup photo and partner SKUs next.")?;
+
+    Ok(Redirect::to(format!("/admin/merch/products/{}/edit", product.id)))
+}
+
+pub async fn store_variant(
+    merch_product: MerchProduct,
+    Valid(input): Valid<NewMerchVariant>,
+) -> laravel::Result<Redirect> {
+    create!(MerchVariant {
+        product_id: merch_product.id,
+        sku: input.sku.trim().to_owned(),
+        name: input.name.trim().to_owned(),
+        color_name: input.color_name.trim().to_owned(),
+        color_hex: input.color_hex.to_owned(),
+        size: input.size.clone(),
+        price_delta_cents: input.price_delta_cents,
+        provider_sku: input.provider_sku.clone(),
+        active: true,
+    })
+    .await?;
+
+    inertia::flash("toast", "Variant added.")?;
+
+    Ok(Redirect::back())
+}
+
+fn check_market(field: &str, market: &NewMerchMarket) -> laravel::Result<()> {
+    if market.unit_cost_cents > market.base_price_cents {
+        return Err(invalid(
+            &format!("{field}.unit_cost_cents"),
+            "Production cost cannot exceed the retail price.",
+        ));
+    }
+
+    if market.estimated_days_min > market.estimated_days_max {
+        return Err(invalid(
+            &format!("{field}.estimated_days_max"),
+            "The maximum delivery time must be at least the minimum.",
+        ));
+    }
+
+    Ok(())
+}
+
+fn check_variants(variants: &[NewMerchVariant]) -> laravel::Result<()> {
+    let mut seen = HashSet::new();
+
+    for (index, variant) in variants.iter().enumerate() {
+        if !seen.insert(variant.sku.trim().to_ascii_lowercase()) {
+            return Err(invalid(
+                &format!("variants.{index}.sku"),
+                "Each variant needs a unique SKU.",
+            ));
+        }
+    }
+
+    Ok(())
+}
+
+async fn unique_product_slug(name: &str) -> laravel::Result<String> {
+    let slug = name.slug();
+    let base = if slug.is_empty() {
+        "product".to_owned()
+    } else {
+        slug.chars().take(80).collect()
+    };
+    let mut candidate = base.clone();
+    let mut suffix = 2;
+
+    while MerchProduct::query()
+        .filter(MerchProduct::slug.eq(&candidate))
+        .exists()
+        .await?
+    {
+        candidate = format!("{base}-{suffix}");
+        suffix += 1;
+    }
+
+    Ok(candidate)
+}
+
+fn invalid(field: &str, message: impl Into<String>) -> laravel::Error {
+    laravel::validation::InvalidInput::new().with(field, message).into()
 }
 
 #[laravel::input]

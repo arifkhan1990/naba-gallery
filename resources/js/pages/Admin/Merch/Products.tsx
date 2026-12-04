@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { ArrowUpRight, Pencil, ShoppingBag } from 'lucide-react';
+import { ArrowUpRight, Pencil, Plus, ShoppingBag } from 'lucide-react';
 
 import AdminLayout from '../../../components/admin/AdminLayout';
 import type { AdminMerchProduct } from '../../../types';
@@ -16,13 +16,22 @@ export default function AdminMerchProducts({ products }: Props) {
                 <p className="text-xs text-white/40">
                     {products.length} products · prices are stored in each market's currency
                 </p>
-                <Link
-                    href="/admin/merch/orders"
-                    className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-3 py-1.5 text-[11px] font-semibold text-white/70 transition hover:border-white/30 hover:text-white"
-                >
-                    <ShoppingBag className="size-3.5" />
-                    Orders
-                </Link>
+                <div className="flex items-center gap-2">
+                    <Link
+                        href="/admin/merch/products/create"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-[11px] font-semibold text-black transition hover:bg-[#f2b34b]"
+                    >
+                        <Plus className="size-3.5" />
+                        New product
+                    </Link>
+                    <Link
+                        href="/admin/merch/orders"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-3 py-1.5 text-[11px] font-semibold text-white/70 transition hover:border-white/30 hover:text-white"
+                    >
+                        <ShoppingBag className="size-3.5" />
+                        Orders
+                    </Link>
+                </div>
             </div>
 
             <div className="mt-4 grid gap-3 lg:grid-cols-2">

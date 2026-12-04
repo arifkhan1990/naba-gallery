@@ -202,6 +202,8 @@ Seed the starter catalogue and the Dhaka print partner once:
 cargo run -- merch:seed
 ```
 
+Add additional products at **Admin → Merch products → New product**: name, category, mockup, print area, Bangladesh/International pricing, and one or more colour/size variants. The mockup photo and partner SKUs can be set on the edit screen right after creation. The seeder is idempotent and only adds the starter catalogue.
+
 Then attach the print partner to a member account at **Admin → Print partners**; that member sees **Print queue** in the site header. Configure the module with:
 
 ```ini

@@ -1,5 +1,5 @@
 import { Link, useForm } from '@inertiajs/react';
-import { ArrowLeft, Check, Loader2, Save } from 'lucide-react';
+import { ArrowLeft, Check, Loader2, Plus, Save } from 'lucide-react';
 
 import AdminLayout from '../../../components/admin/AdminLayout';
 import type { AdminMerchMarket, AdminMerchProduct } from '../../../types';
@@ -183,6 +183,9 @@ export default function AdminMerchEditProduct({ product }: Props) {
 
             <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
                 <h2 className="text-sm font-semibold">Variants</h2>
+                <div className="mt-3">
+                    <AddVariantForm productId={product.id} />
+                </div>
                 <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                     {product.variants.map((variant) => (
                         <VariantForm key={variant.id} variant={variant} />
@@ -295,6 +298,122 @@ function MarketForm({ market }: { market: AdminMerchMarket }) {
             <p className="mt-2 text-[10px] text-white/30">
                 Margin {formatMoney(market.base_price_cents - market.unit_cost_cents, market.currency)}
             </p>
+        </form>
+    );
+}
+
+function AddVariantForm({ productId }: { productId: number }) {
+    const form = useForm({
+        sku: '',
+        name: '',
+        color_name: '',
+        color_hex: '#161616',
+        size: '',
+        price_delta: '0',
+        provider_sku: '',
+    });
+
+    function save(event: React.FormEvent) {
+        event.preventDefault();
+        form.transform((data) => ({
+            ...data,
+            size: data.size || null,
+            price_delta_cents: Math.round(Number(data.price_delta) * 100),
+            provider_sku: data.provider_sku || null,
+        }));
+        form.post(`/admin/merch/products/${productId}/variants`, {
+            preserveScroll: true,
+            onSuccess: () => form.reset(),
+        });
+    }
+
+    return (
+        <form onSubmit={save} className="rounded-xl border border-dashed border-white/15 p-3">
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                <Field label="SKU">
+                    <input
+                        value={form.data.sku}
+                        onChange={(event) => form.setData('sku', event.target.value)}
+                        className="admin-field"
+                        placeholder="tee-black-xxl"
+                    />
+                </Field>
+                <Field label="Display name">
+                    <input
+                        value={form.data.name}
+                        onChange={(event) => form.setData('name', event.target.value)}
+                        className="admin-field"
+                        placeholder="Ink black / XXL"
+                    />
+                </Field>
+                <Field label="Colour name">
+                    <input
+                        value={form.data.color_name}
+                        onChange={(event) => form.setData('color_name', event.target.value)}
+                        className="admin-field"
+                        placeholder="Ink black"
+                    />
+                </Field>
+                <Field label="Colour hex">
+                    <div className="flex items-center gap-2">
+                        <input
+                            type="color"
+                            value={form.data.color_hex}
+                            onChange={(event) => form.setData('color_hex', event.target.value)}
+                            className="size-8 rounded-lg border border-white/10 bg-transparent"
+                        />
+                        <input
+                            value={form.data.color_hex}
+                            onChange={(event) => form.setData('color_hex', event.target.value)}
+                            className="admin-field"
+                        />
+                    </div>
+                </Field>
+                <Field label="Size (optional)">
+                    <input
+                        value={form.data.size}
+                        onChange={(event) => form.setData('size', event.target.value)}
+                        className="admin-field"
+                        placeholder="XXL"
+                    />
+                </Field>
+                <Field label="Price delta">
+                    <input
+                        value={form.data.price_delta}
+                        onChange={(event) => form.setData('price_delta', event.target.value)}
+                        className="admin-field"
+                        inputMode="decimal"
+                    />
+                </Field>
+                <Field label="Partner SKU (optional)">
+                    <input
+                        value={form.data.provider_sku}
+                        onChange={(event) => form.setData('provider_sku', event.target.value)}
+                        className="admin-field"
+                        placeholder="Gelato UID / Printful id"
+                    />
+                </Field>
+                <div className="flex items-end">
+                    <button
+                        type="submit"
+                        disabled={form.processing}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white/10 px-3 text-[11px] font-semibold text-white/70 transition hover:bg-white/20 disabled:opacity-50"
+                    >
+                        {form.processing ? (
+                            <Loader2 className="size-3.5 animate-spin" />
+                        ) : (
+                            <Plus className="size-3.5" />
+                        )}
+                        Add variant
+                    </button>
+                </div>
+            </div>
+
+            {Object.entries(form.errors).map(([field, message]) => (
+                <p key={field} className="mt-2 text-[10px] text-red-400">
+                    {field}: {message}
+                </p>
+            ))}
         </form>
     );
 }

@@ -185,8 +185,14 @@ pub fn routes(route: &mut Router) {
             route.patch("/payouts/{payout_request}", admin::payouts::update);
 
             route.get("/merch/products", admin::merch::products);
+            route.get("/merch/products/create", admin::merch::create_product);
+            route.post("/merch/products", admin::merch::store_product);
             route.get("/merch/products/{merch_product:id}/edit", admin::merch::edit_product);
             route.put("/merch/products/{merch_product:id}", admin::merch::update_product);
+            route.post(
+                "/merch/products/{merch_product:id}/variants",
+                admin::merch::store_variant,
+            );
             route.put("/merch/markets/{merch_market_config:id}", admin::merch::update_market);
             route.put("/merch/variants/{merch_variant:id}", admin::merch::update_variant);
             route.get("/merch/orders", admin::merch::orders);
