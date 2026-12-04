@@ -32,6 +32,7 @@ Naba Gallery imports photographs from open online sources and also lets members 
 - Withdrawal requests reviewed in the admin payout queue
 - Wallet top-ups through bKash, SSLCommerz, or Stripe — provider sandbox, local sandbox, or live keys
 - Queued email/SMS notifications when a bidder is outbid, wins, or sells a work
+- Print-on-demand merchandise studio with live mockups, artist-set royalties, wallet checkout, and local print-partner fulfilment
 
 ### Admin studio
 
@@ -175,6 +176,52 @@ Provider callbacks:
 | Stripe return / webhook | `/payments/stripe/return`, `/payments/stripe/webhook` |
 
 A top-up is credited only after the provider confirms it: bKash executes and checks the amount, SSLCommerz validates with its validator API, and Stripe verifies the checkout session or the signed webhook. Payment intents and wallet credits are idempotent, so retries and duplicate callbacks cannot credit twice. Stripe charges in the configured `STRIPE_CURRENCY` (default USD) using the display conversion rate, while the wallet is credited in the base ledger currency.
+
+### Merchandise studio
+
+The merch module turns any licensed photograph into a physical product without leaving the platform:
+
+- **Catalogue** at `/merch` with six starter products (tee, hoodie, mug, framed print, tote, notebook), per-market pricing in BDT or USD, and colour/size variants.
+- **Real mockups** can be uploaded per product at **Admin → Merch products**. The built-in SVG silhouettes are the fallback, and the print area plus print resolution can be calibrated per product.
+- **Live designer** at `/merch/{product}?photo={slug}`. Drag, zoom, and rotate the photograph inside the product's print area; the composition is stored as a `DesignTransform` and re-rendered server-side.
+- **Licensing** at `/studio/merch`. Owners enable or disable merchandise per photograph, set a 0–60% royalty, and add an internal note. The licence follows ownership when a work is sold.
+- **Checkout** supports the Naba wallet and cash on delivery in Bangladesh. International prices are converted to the BDT ledger at `MONEY_USD_RATE`; the order stores both the sale currency and the exact wallet charge.
+- **COD** orders are produced before cash is collected; royalties stay pending until the partner marks the cash collected on delivery.
+- **Print files** are composed at the product's configured print resolution (300 DPI by default) as transparent PNGs on the private `MERCH_PRINT_DISK`. The print partner downloads the file from its queue.
+- **Royalties** are recorded when payment succeeds, held as pending during production, and credited to the rights holder's wallet once the partner marks the parcel shipped. Cancelling before production reverses the pending royalty and refunds the wallet.
+- **Fulfilment** assigns a local `merch_vendors` partner automatically for Bangladesh orders. International orders are submitted to Gelato or Printful when an API key is configured; otherwise they stay in a manual release queue.
+- **Partner API** submits a signed print-file URL, product/variant SKU, shipping address, and quantity. Gelato and Printful webhooks can move the order through production, shipping, and delivery and release royalties automatically.
+- **Returns** allow a refund or replacement request within 14 days of delivery. Refunds reverse the credited royalty; replacements create a zero-charge child order and a fresh fulfilment job.
+- **Invoices** are available to the buyer and admin at `/merch/orders/{reference}/invoice`, with a print/save-as-PDF layout.
+- **KYC/AML** adds an identity profile and admin review. Set `MONEY_REQUIRE_KYC=true` before enabling real payouts; large withdrawals are flagged at `MONEY_AML_REVIEW_CENTS`.
+- **Admin** at `/admin/merch` manages product pricing per market, order transitions, royalty ledger, and print-partner portal access.
+
+Seed the starter catalogue and the Dhaka print partner once:
+
+```sh
+cargo run -- merch:seed
+```
+
+Then attach the print partner to a member account at **Admin → Print partners**; that member sees **Print queue** in the site header. Configure the module with:
+
+```ini
+MERCH_ENABLED=true
+MERCH_DEFAULT_ROYALTY_PERCENT=15
+MERCH_MAX_QUANTITY=10
+MERCH_PRINT_DPI=300
+MERCH_PRINT_DISK=gallery-originals
+MERCH_GELATO_API_KEY=
+MERCH_GELATO_BASE_URL=https://order.gelatoapis.com/v4
+MERCH_PRINTFUL_API_KEY=
+MERCH_PRINTFUL_BASE_URL=https://api.printful.com
+MERCH_WEBHOOK_SECRET=
+MONEY_REQUIRE_KYC=true
+MONEY_AML_REVIEW_CENTS=10000000
+```
+
+Set each variant's partner SKU at **Admin → Merch products → Variants** (Gelato product UID or Printful numeric variant id). Point the partner webhook at `https://naba-gallery.nabasolution.tech/webhooks/merch/gelato?token=$MERCH_WEBHOOK_SECRET` (or send the secret in `X-Merch-Webhook-Secret`). If a variant has no partner SKU, the submission fails visibly in the admin order and can be retried after the SKU is filled in.
+
+The licensing terms are published at `/merchandise-policy`. For a production launch, connect a real Gelato or Printful account (or a local partner with a signed SLA) and have counsel review the merchandise, consumer-return, and tax sections.
 
 ### Auction notifications
 
@@ -410,10 +457,12 @@ A production Docker setup is included. See [deploy/README.md](deploy/README.md) 
 
 ```sh
 cp .env.production.example .env.production
+# APP_URL=https://naba-gallery.nabasolution.tech
+# APP_DOMAIN=naba-gallery.nabasolution.tech
 docker compose --env-file .env.production up -d --build
 ```
 
-The production app joins the shared `srv-edge` proxy network as `srv-naba-gallery`. On a host that does not have that network yet, create it once with `docker network create srv-edge` before starting the stack.
+The production app joins the shared `srv-edge` proxy network as `srv-naba-gallery` and is served at **https://naba-gallery.nabasolution.tech**. On a host that does not have that network yet, create it once with `docker network create srv-edge` before starting the stack.
 
 On the shared Naba server, the central Caddy instance routes the public host to the app. Install `deploy/srv-site.caddy` as `/home/naba/server/core/caddy/sites/naba-gallery.caddy` and reload Caddy. The public URL is **https://naba-gallery.nabasolution.tech**; the shared Cloudflare Tunnel and wildcard DNS handle TLS.
 

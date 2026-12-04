@@ -1,5 +1,15 @@
 import { Link } from '@inertiajs/react';
-import { ArrowRight, Camera, Gavel, Images, Presentation, Sparkles, Users, Wallet as WalletIcon } from 'lucide-react';
+import {
+    ArrowRight,
+    Camera,
+    Gavel,
+    Images,
+    Palette,
+    Presentation,
+    Sparkles,
+    Users,
+    Wallet as WalletIcon,
+} from 'lucide-react';
 
 import Layout from '../../components/Layout';
 import type { Auction, MoneySettings, Photo, WalletSummary, WalletTransaction } from '../../types';
@@ -75,6 +85,13 @@ export default function StudioDashboard({ stats, wallet, photos, auctions, invit
                         >
                             <Presentation className="size-4" />
                             Exhibitions
+                        </Link>
+                        <Link
+                            href="/studio/merch"
+                            className="inline-flex h-10 items-center gap-2 rounded-full border border-line bg-surface px-4 text-sm font-semibold transition hover:border-ink/30"
+                        >
+                            <Palette className="size-4" />
+                            Merch licensing
                         </Link>
                     </div>
                 </div>

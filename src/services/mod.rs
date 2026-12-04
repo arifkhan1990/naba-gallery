@@ -1,5 +1,7 @@
+pub mod fulfillment;
 pub mod gallery;
 pub mod images;
+pub mod merch_images;
 pub mod money;
 pub mod otp;
 pub mod payments;

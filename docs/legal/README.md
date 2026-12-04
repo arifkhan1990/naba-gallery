@@ -14,6 +14,7 @@ This folder contains the public legal documents for Naba Gallery and an internal
 | `copyright-and-takedown-policy.md` | `/copyright` | Copyright Act 2023 notices, counter-notices, repeat infringers |
 | `auction-rules.md` | `/auction-rules` | Listings, bids, reserve, buyout, anti-sniping, settlement, ownership |
 | `wallet-payments-and-payouts-policy.md` | `/wallet-policy` | Top-ups, holds, payouts, refunds, chargebacks, AML/KYC |
+| `merchandise-and-licensing-policy.md` | `/merchandise-policy` | Print-on-demand licensing, royalties, production, returns |
 | `exhibition-rules.md` | `/exhibition-rules` | Exhibition rooms, co-exhibitors, visibility, removal |
 | `cookie-policy.md` | `/cookies` | Essential cookies, local storage, provider cookies |
 
@@ -33,6 +34,7 @@ Search the folder for `[` and replace every placeholder. At minimum:
   - `copyright@naba.gallery`
   - `appeals@naba.gallery`
   - `support@naba.gallery`
+  - `merch@naba.gallery`
 
   Either create these aliases or replace them with addresses that exist. A dead legal contact address undermines the policy and may breach consumer-protection expectations.
 - The effective date and version, if you publish later than 3 December 2026.
@@ -57,7 +59,11 @@ Ask counsel to review and, where necessary, amend:
 12. **Cultural property and antiquities** — Antiquities Act, 1968 and export restrictions; whether provenance checks are needed.
 13. **Sanctions and export controls** — screening obligations and restricted-party lists.
 14. **Dispute resolution** — mediation, arbitration, consumer complaints, and the exclusive-jurisdiction clause.
-15. **Insurance** — cyber, professional indemnity, platform liability, and crime/fidelity cover.
+15. **Merchandise and POD** — licensing scope, artist warranties, royalty withholding, consumer returns and replacements, print defects, and the platform's role as merchant of record.
+16. **Cash on delivery** — cash-handling, courier remittance, refunds after collection, and anti-fraud controls.
+17. **KYC/AML for sellers** — identity data minimisation, retention, verification vendors, sanctions screening, and enhanced review thresholds.
+18. **Print partners** — data processing terms, confidentiality of print files, IP warranties, SLA, and incident notification.
+19. **Insurance** — cyber, professional indemnity, platform liability, and crime/fidelity cover.
 
 ## 4. Regulatory risk register
 

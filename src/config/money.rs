@@ -18,6 +18,12 @@ pub struct Money {
     /// Adds a local-only "demo top-up" button so auctions can be tried without a gateway.
     #[env("MONEY_DEMO_TOPUPS", default = "false")]
     pub demo_topups: String,
+    /// Requires an approved identity profile before a withdrawal can be requested.
+    #[env("MONEY_REQUIRE_KYC", default = "false")]
+    pub require_kyc: String,
+    /// Withdrawals at or above this amount are flagged for enhanced review.
+    #[env("MONEY_AML_REVIEW_CENTS", default = 10000000)]
+    pub aml_review_cents: i64,
 }
 
 impl Money {
@@ -35,6 +41,13 @@ impl Money {
         };
 
         amount_cents.saturating_mul(i64::from(percent)) / 100
+    }
+
+    pub fn kyc_required(&self) -> bool {
+        matches!(
+            self.require_kyc.trim().to_ascii_lowercase().as_str(),
+            "1" | "true" | "yes" | "on"
+        )
     }
 
     pub fn demo_topups_enabled(&self) -> bool {

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useForm } from '@inertiajs/react';
+import { Link, useForm } from '@inertiajs/react';
 import {
     ArrowDownLeft,
     ArrowUpRight,
@@ -91,6 +91,13 @@ export default function StudioWallet({
                     seller receives the sale price minus the {money.platform_fee_percent}% platform fee. All amounts are
                     stored in {money.currency} minor units.
                 </p>
+                <Link
+                    href="/studio/kyc"
+                    className="mt-4 inline-flex h-9 items-center gap-2 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-muted transition hover:border-ink/30 hover:text-ink"
+                >
+                    <ShieldCheck className="size-3.5 text-accent" />
+                    Identity verification
+                </Link>
 
                 <div className="mt-8 grid gap-4 sm:grid-cols-3">
                     <Balance

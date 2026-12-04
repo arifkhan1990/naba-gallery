@@ -1,13 +1,13 @@
 use laravel::prelude::*;
 use laravel::url;
 
-use crate::models::{Exhibition, ExhibitionStatus, ExhibitionVisibility, Photo};
+use crate::models::{Exhibition, ExhibitionStatus, ExhibitionVisibility, MerchProduct, Photo};
 use crate::services::storage as gallery_storage;
 
 pub async fn robots() -> laravel::Result<Response> {
     let sitemap = url::to("/sitemap.xml");
     let body = format!(
-        "User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /studio\nDisallow: /payments\nDisallow: /favorites\n\nSitemap: {sitemap}\n"
+        "User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /studio\nDisallow: /payments\nDisallow: /vendor\nDisallow: /favorites\nDisallow: /merch/orders\nDisallow: /merch/checkout\n\nSitemap: {sitemap}\n"
     );
 
     Ok(Response::new(body)
@@ -24,6 +24,7 @@ pub async fn sitemap() -> laravel::Result<Response> {
         "/",
         "/about",
         "/exhibitions",
+        "/merch",
         "/legal",
         "/terms",
         "/privacy",
@@ -31,6 +32,7 @@ pub async fn sitemap() -> laravel::Result<Response> {
         "/copyright",
         "/auction-rules",
         "/wallet-policy",
+        "/merchandise-policy",
         "/exhibition-rules",
         "/cookies",
     ] {
@@ -54,6 +56,19 @@ pub async fn sitemap() -> laravel::Result<Response> {
             Some(&last_modified),
             Some((image.as_str(), photo.title.as_str())),
         );
+    }
+
+    let products = MerchProduct::query()
+        .filter(MerchProduct::active.eq(true))
+        .order_by(MerchProduct::sort_order)
+        .get()
+        .await?;
+
+    for product in products {
+        let location = url::to(&format!("/merch/{}", product.slug));
+        let last_modified = product.updated_at.format("%Y-%m-%d");
+
+        push_url(&mut body, &location, Some(&last_modified), None);
     }
 
     let exhibitions = Exhibition::query()

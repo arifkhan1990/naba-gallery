@@ -1,9 +1,28 @@
 use laravel::model::create;
 use laravel::time::Timestamp;
+use serde::Serialize;
 
 use crate::models::{
-    PayoutMethod, PayoutRequest, PayoutStatus, User, Wallet, WalletTransaction, WalletTransactionKind,
+    KycProfile, KycStatus, PayoutMethod, PayoutRequest, PayoutStatus, User, Wallet, WalletTransaction,
+    WalletTransactionKind,
 };
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Summary {
+    pub balance_cents: i64,
+    pub held_cents: i64,
+    pub available_cents: i64,
+    pub currency: String,
+}
+
+pub fn summary(wallet: &Wallet) -> Summary {
+    Summary {
+        balance_cents: wallet.balance_cents,
+        held_cents: wallet.held_cents,
+        available_cents: wallet.available_cents(),
+        currency: wallet.currency.clone(),
+    }
+}
 
 pub async fn ensure(user_id: i64) -> laravel::Result<Wallet> {
     if let Some(wallet) = Wallet::query().filter(Wallet::user_id.eq(user_id)).first().await? {
@@ -148,6 +167,79 @@ pub async fn capture(
     .await
 }
 
+pub async fn charge(
+    user_id: i64,
+    amount_cents: i64,
+    reference: Option<(&str, i64)>,
+    memo: Option<String>,
+) -> laravel::Result<Wallet> {
+    if amount_cents <= 0 {
+        return Err(laravel::Error::msg("a charge must be positive"));
+    }
+
+    laravel::db::transaction(async |_| {
+        let mut wallet = lock(user_id).await?;
+
+        if wallet.available_cents() < amount_cents {
+            return Err(invalid(
+                "wallet",
+                "Your wallet balance is lower than this order total. Top up before checking out.",
+            ));
+        }
+
+        laravel::model::update!(wallet {
+            balance_cents -= amount_cents
+        })
+        .await?;
+
+        record(
+            &wallet,
+            WalletTransactionKind::MerchOrderPayment,
+            -amount_cents,
+            0,
+            reference,
+            memo,
+        )
+        .await?;
+
+        Ok(wallet)
+    })
+    .await
+}
+
+pub async fn reverse(
+    user_id: i64,
+    amount_cents: i64,
+    reference: Option<(&str, i64)>,
+    memo: Option<String>,
+) -> laravel::Result<Wallet> {
+    if amount_cents <= 0 {
+        return Err(laravel::Error::msg("a reversal must be positive"));
+    }
+
+    laravel::db::transaction(async |_| {
+        let mut wallet = lock(user_id).await?;
+
+        laravel::model::update!(wallet {
+            balance_cents -= amount_cents
+        })
+        .await?;
+
+        record(
+            &wallet,
+            WalletTransactionKind::MerchRoyaltyReversal,
+            -amount_cents,
+            0,
+            reference,
+            memo,
+        )
+        .await?;
+
+        Ok(wallet)
+    })
+    .await
+}
+
 pub async fn request_withdrawal(
     user: &User,
     amount_cents: i64,
@@ -156,6 +248,18 @@ pub async fn request_withdrawal(
 ) -> laravel::Result<PayoutRequest> {
     let config = laravel::config();
     let money = config.section::<crate::config::Money>();
+
+    if money.kyc_required() {
+        let verified = KycProfile::query()
+            .filter(KycProfile::user_id.eq(user.id))
+            .filter(KycProfile::status.eq(KycStatus::Verified))
+            .exists()
+            .await?;
+
+        if !verified {
+            return Err(invalid("kyc", "Verify your identity before requesting a withdrawal."));
+        }
+    }
 
     if amount_cents < money.min_withdrawal_cents {
         return Err(invalid(

@@ -65,6 +65,14 @@ pub async fn wallet_policy() -> laravel::Result<Page> {
     )
 }
 
+pub async fn merchandise_policy() -> laravel::Result<Page> {
+    document_page(
+        "merchandise-policy",
+        "Merchandise and Licensing Policy",
+        "How photographs become products, how royalties are paid, and what buyers and artists agree to.",
+    )
+}
+
 pub async fn exhibition_rules() -> laravel::Result<Page> {
     document_page(
         "exhibition-rules",

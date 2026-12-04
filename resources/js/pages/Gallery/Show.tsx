@@ -14,6 +14,7 @@ import {
     Layers,
     Lock,
     Maximize2,
+    ShoppingBag,
     Tag as TagIcon,
     UserRound,
 } from 'lucide-react';
@@ -156,6 +157,15 @@ export default function PhotoShow({
                         <div className="flex flex-wrap items-center gap-2">
                             <FavoriteButton photoSlug={photo.slug} favorited={favorited} label tone="surface" />
                             <CollectionPicker photoId={photo.id} label tone="surface" placement="bottom" />
+                            {photo.merch_enabled && (
+                                <Link
+                                    href={`/merch?photo=${photo.slug}`}
+                                    className="inline-flex h-9 items-center gap-2 rounded-full bg-accent px-4 text-xs font-semibold text-accent-ink transition hover:bg-ink hover:text-canvas"
+                                >
+                                    <ShoppingBag className="size-3.5" />
+                                    Print this
+                                </Link>
+                            )}
                             {!ownership || viewer_is_owner ? (
                                 <a
                                     href={photoDownloadUrl(photo)}

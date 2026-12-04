@@ -5,13 +5,15 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     about, admin, auctions, auth, bids, collection_photos, collections, exhibition_invitations, exhibition_items,
-    exhibition_members, exhibition_publications, exhibitions, favorites, gallery, legal, media, my_bids, payments,
-    photo_favorites, photos, seo, studio,
+    exhibition_members, exhibition_publications, exhibitions, favorites, gallery, legal, media, merch, merch_checkouts,
+    merch_designs, merch_orders, merch_webhooks, my_bids, payments, photo_favorites, photos, seo, studio,
+    vendor_orders,
 };
 use crate::http::middleware::require_admin;
 
 pub fn routes(route: &mut Router) {
     route.get("/", gallery::index);
+    route.get("/merch", merch::index);
     route.get("/about", about::show);
     route.get("/legal", legal::index);
     route.get("/terms", legal::terms);
@@ -21,6 +23,11 @@ pub fn routes(route: &mut Router) {
     route.get("/auction-rules", legal::auction_rules);
     route.get("/wallet-policy", legal::wallet_policy);
     route.get("/exhibition-rules", legal::exhibition_rules);
+    route.get("/merchandise-policy", legal::merchandise_policy);
+    route.get("/partner/print-files/{token}", merch_orders::print_file);
+    route
+        .post("/webhooks/merch/{provider}", merch_webhooks::store)
+        .without_middleware::<PreventRequestForgery>();
     route.get("/cookies", legal::cookies);
     route.get("/robots.txt", seo::robots);
     route.get("/sitemap.xml", seo::sitemap);
@@ -87,6 +94,30 @@ pub fn routes(route: &mut Router) {
         route.get("/my-bids", my_bids::index);
         route.get("/studio", studio::dashboard::show);
         route.get("/studio/photos", studio::photos::index);
+        route.get("/studio/merch", studio::merch::index);
+        route.get("/studio/kyc", studio::kyc::show);
+        route.post("/studio/kyc", studio::kyc::store);
+        route.patch("/studio/merch/{photo:slug}", studio::merch::update);
+
+        route.post("/merch/designs", merch_designs::store);
+        route.get("/merch/checkout/{merch_design:public_id}", merch_checkouts::show);
+        route.post("/merch/checkout/{merch_design:public_id}", merch_checkouts::store);
+        route.get("/merch/orders", merch_orders::index);
+        route.get("/merch/orders/{merch_order:reference}", merch_orders::show);
+        route.delete("/merch/orders/{merch_order:reference}", merch_orders::destroy);
+        route.post(
+            "/merch/orders/{merch_order:reference}/returns",
+            merch_orders::store_return,
+        );
+        route.get("/merch/orders/{merch_order:reference}/invoice", merch_orders::invoice);
+
+        route.get("/vendor/orders", vendor_orders::index);
+        route.get("/vendor/orders/{merch_order:reference}", vendor_orders::show);
+        route.patch("/vendor/orders/{merch_order:reference}", vendor_orders::update);
+        route.get(
+            "/vendor/orders/{merch_order:reference}/print-file",
+            vendor_orders::print_file,
+        );
         route
             .post("/studio/photos", studio::photos::store)
             .middleware(LimitUploads::megabytes(25));
@@ -152,7 +183,26 @@ pub fn routes(route: &mut Router) {
 
             route.get("/payouts", admin::payouts::index);
             route.patch("/payouts/{payout_request}", admin::payouts::update);
+
+            route.get("/merch/products", admin::merch::products);
+            route.get("/merch/products/{merch_product:id}/edit", admin::merch::edit_product);
+            route.put("/merch/products/{merch_product:id}", admin::merch::update_product);
+            route.put("/merch/markets/{merch_market_config:id}", admin::merch::update_market);
+            route.put("/merch/variants/{merch_variant:id}", admin::merch::update_variant);
+            route.get("/merch/orders", admin::merch::orders);
+            route.get("/merch/orders/{merch_order:id}", admin::merch::show_order);
+            route.patch("/merch/orders/{merch_order:id}", admin::merch::update_order);
+            route.get("/merch/orders/{merch_order:id}/print-file", admin::merch::print_file);
+            route.post("/merch/orders/{merch_order:id}/submit", admin::merch::submit_order);
+            route.get("/kyc", admin::kyc::index);
+            route.patch("/kyc/{kyc_profile:id}", admin::kyc::update_profile);
+            route.get("/merch/returns", admin::merch_returns::index);
+            route.patch("/merch/returns/{merch_return:id}", admin::merch_returns::update);
+            route.get("/merch/vendors", admin::merch::vendors);
+            route.put("/merch/vendors/{merch_vendor:id}", admin::merch::update_vendor);
         });
+
+    route.get("/merch/{merch_product:slug}", merch::show);
 
     route.fallback(async || laravel::abort(404));
 }

@@ -4,7 +4,7 @@ use serde::Serialize;
 
 use crate::models::{
     Auction, AuctionStatus, Bid, BidStatus, Collection, Exhibition, ExhibitionStatus, ExhibitionVisibility, Favorite,
-    User,
+    MerchVendor, User,
 };
 use crate::support::visitor_id;
 
@@ -108,6 +108,17 @@ impl inertia::Middleware for HandleInertiaRequests {
             None => 0,
         };
 
+        let merch_vendor = match &user {
+            Some(user) => {
+                MerchVendor::query()
+                    .filter(MerchVendor::user_id.eq(user.id))
+                    .filter(MerchVendor::active.eq(true))
+                    .exists()
+                    .await?
+            }
+            None => false,
+        };
+
         let config = laravel::config();
 
         let auth = AuthProps {
@@ -128,6 +139,7 @@ impl inertia::Middleware for HandleInertiaRequests {
             collections => collections,
             live_exhibitions_count => live_exhibitions_count,
             bid_alerts => bid_alerts,
+            merch_vendor => merch_vendor,
             money => crate::services::money::settings(),
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
         })

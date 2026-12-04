@@ -11,6 +11,7 @@ import auctionRules from '../../../../docs/legal/auction-rules.md?raw';
 import cookies from '../../../../docs/legal/cookie-policy.md?raw';
 import copyright from '../../../../docs/legal/copyright-and-takedown-policy.md?raw';
 import exhibitionRules from '../../../../docs/legal/exhibition-rules.md?raw';
+import merchandisePolicy from '../../../../docs/legal/merchandise-and-licensing-policy.md?raw';
 import privacy from '../../../../docs/legal/privacy-policy.md?raw';
 import terms from '../../../../docs/legal/terms-of-service.md?raw';
 import walletPolicy from '../../../../docs/legal/wallet-payments-and-payouts-policy.md?raw';
@@ -22,6 +23,7 @@ const documents = {
     copyright: { markdown: copyright, updated: '3 December 2026' },
     'auction-rules': { markdown: auctionRules, updated: '3 December 2026' },
     'wallet-policy': { markdown: walletPolicy, updated: '3 December 2026' },
+    'merchandise-policy': { markdown: merchandisePolicy, updated: '4 December 2026' },
     'exhibition-rules': { markdown: exhibitionRules, updated: '3 December 2026' },
     cookies: { markdown: cookies, updated: '3 December 2026' },
 } as const;

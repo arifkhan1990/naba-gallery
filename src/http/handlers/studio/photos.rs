@@ -87,7 +87,10 @@ pub async fn store(user: Authenticated<User>, Valid(input): Valid<UploadPhoto>) 
     })
     .await?;
 
-    inertia::flash("toast", "Photograph uploaded. You can now exhibit or auction it.")?;
+    inertia::flash(
+        "toast",
+        "Photograph uploaded. You can exhibit, auction, or license it for merchandise.",
+    )?;
 
     Ok(Redirect::to("/studio/photos"))
 }

@@ -43,6 +43,12 @@ export const legalNavigation: LegalLink[] = [
         description: 'Top-ups, bid holds, withdrawals, refunds, chargebacks, and KYC.',
     },
     {
+        href: '/merchandise-policy',
+        label: 'Merchandise and Licensing Policy',
+        short: 'Merchandise',
+        description: 'Licensing, royalties, production, delivery, and returns for printed products.',
+    },
+    {
         href: '/exhibition-rules',
         label: 'Exhibition Rules',
         short: 'Exhibitions',

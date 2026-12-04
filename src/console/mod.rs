@@ -6,6 +6,7 @@ mod gallery_originals;
 mod gallery_storage;
 mod gallery_sync;
 mod inspire;
+mod merch_seed;
 
 use laravel::config::Config;
 use laravel::schedule::{self, Schedule};

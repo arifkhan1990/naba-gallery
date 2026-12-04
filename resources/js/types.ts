@@ -42,6 +42,9 @@ export interface Photo {
     views_count: number;
     downloads_count: number;
     favorites_count: number;
+    merch_enabled?: boolean;
+    merch_royalty_percent?: number;
+    merch_note?: string | null;
     import_run_id: number | null;
     uploaded_by_id: number | null;
     created_at: string;
@@ -128,6 +131,7 @@ export interface SharedProps {
     collections: CollectionLink[];
     live_exhibitions_count: number;
     bid_alerts: number;
+    merch_vendor?: boolean;
     money: MoneySettings;
     status?: string | null;
     flash?: { toast?: unknown };
@@ -406,6 +410,9 @@ export type WalletTransactionKind =
     | 'bid_release'
     | 'sale_capture'
     | 'sale_credit'
+    | 'merch_order_payment'
+    | 'merch_order_refund'
+    | 'merch_royalty'
     | 'withdrawal_requested'
     | 'withdrawal_refunded'
     | 'withdrawal_paid';
@@ -438,6 +445,7 @@ export interface PayoutRequest {
     destination: string;
     status: PayoutStatus;
     admin_note: string | null;
+    admin_reference: string | null;
     requested_at: string;
     processed_at: string | null;
     created_at: string;
@@ -471,4 +479,296 @@ export interface PaymentProviderOption {
     mode: string;
     configured: boolean;
     sandbox: boolean;
+}
+
+export type MerchRegion = 'bd' | 'global';
+export type MerchCategory = 'apparel' | 'home' | 'stationery' | 'accessory';
+export type MerchMockup = 'tshirt' | 'hoodie' | 'mug' | 'poster' | 'tote' | 'cap' | 'notebook';
+
+export interface MerchVariant {
+    id: number;
+    product_id: number;
+    sku: string;
+    name: string;
+    color_name: string;
+    color_hex: string;
+    size: string | null;
+    price_delta_cents: number;
+    provider_sku: string | null;
+    active: boolean;
+}
+
+export interface MerchMarket {
+    region: MerchRegion;
+    currency: string;
+    base_price_cents: number;
+    shipping_cents: number;
+    estimated_days_min: number;
+    estimated_days_max: number;
+    fulfillment_provider: string;
+}
+
+export interface MerchProductCard {
+    id: number;
+    slug: string;
+    name: string;
+    tagline: string | null;
+    description: string | null;
+    category: MerchCategory;
+    mockup: MerchMockup;
+    print_x: number;
+    print_y: number;
+    print_width: number;
+    print_height: number;
+    featured: boolean;
+    mockup_image_path: string | null;
+    variants: MerchVariant[];
+    markets: MerchMarket[];
+    from_price_cents: number;
+    currency: string;
+}
+
+export interface MerchQuote {
+    product_id: number;
+    variant_id: number;
+    region: MerchRegion;
+    currency: string;
+    quantity: number;
+    unit_price_cents: number;
+    unit_cost_cents: number;
+    royalty_per_unit_cents: number;
+    subtotal_cents: number;
+    shipping_cents: number;
+    total_cents: number;
+    charge_cents: number;
+    charge_currency: string;
+    cost_cents: number;
+    royalty_cents: number;
+    platform_fee_cents: number;
+    estimated_days_min: number;
+    estimated_days_max: number;
+    rights_holder_id: number | null;
+    rights_holder_name: string | null;
+    royalty_percent: number;
+}
+
+export interface MerchDesign {
+    id: number;
+    public_id: string;
+    user_id: number;
+    photo_id: number;
+    product_id: number;
+    variant_id: number;
+    placement: string;
+    transform: {
+        scale: number;
+        offset_x: number;
+        offset_y: number;
+        rotation: number;
+    };
+    background_hex: string;
+    preview_path: string | null;
+    status: 'draft' | 'ordered' | 'archived';
+    created_at: string;
+    updated_at: string;
+}
+
+export type MerchOrderStatus =
+    | 'pending_payment'
+    | 'paid'
+    | 'in_production'
+    | 'shipped'
+    | 'delivered'
+    | 'cancelled'
+    | 'refunded';
+
+export interface MerchOrderItemSnapshot {
+    product_name: string;
+    product_slug: string;
+    mockup: MerchMockup;
+    variant_name: string;
+    color_name: string;
+    color_hex: string;
+    size: string | null;
+    photo_title: string;
+    photo_author: string;
+    photo_slug: string;
+    photo_storage_path: string;
+    transform: MerchDesign['transform'];
+    print_x: number;
+    print_y: number;
+    print_width: number;
+    print_height: number;
+    preview_path: string | null;
+    royalty_percent: number;
+    rights_holder: string | null;
+}
+
+export interface MerchOrderItem {
+    id: number;
+    order_id: number;
+    design_id: number | null;
+    product_id: number | null;
+    variant_id: number | null;
+    photo_id: number | null;
+    quantity: number;
+    unit_price_cents: number;
+    currency: string;
+    snapshot: MerchOrderItemSnapshot;
+    created_at: string;
+}
+
+export interface MerchFulfillment {
+    id: number;
+    order_id: number;
+    provider: 'local_vendor' | 'gelato' | 'printful';
+    vendor_id: number | null;
+    status: 'queued' | 'submitted' | 'in_production' | 'shipped' | 'delivered' | 'failed' | 'cancelled';
+    external_id: string | null;
+    error: string | null;
+    submitted_at: string | null;
+    completed_at: string | null;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface MerchOrder {
+    id: number;
+    reference: string;
+    user_id: number;
+    status: MerchOrderStatus;
+    payment_status: 'unpaid' | 'paid' | 'refunded' | 'failed';
+    region: MerchRegion;
+    currency: string;
+    subtotal_cents: number;
+    shipping_cents: number;
+    total_cents: number;
+    charge_cents: number;
+    charge_currency: string;
+    payment_method: string;
+    contact_name: string;
+    contact_phone: string;
+    address_line: string;
+    city: string;
+    postal_code: string | null;
+    country: string;
+    country_code: string;
+    notes: string | null;
+    replacement_for_order_id: number | null;
+    placed_at: string;
+    paid_at: string | null;
+    production_at: string | null;
+    shipped_at: string | null;
+    delivered_at: string | null;
+    cancelled_at: string | null;
+    tracking_number: string | null;
+    tracking_url: string | null;
+    courier: string | null;
+    vendor_id: number | null;
+    created_at: string;
+    updated_at: string;
+    items?: MerchOrderItem[];
+    fulfillments?: MerchFulfillment[];
+    user?: { id: number; name: string; email: string | null };
+    vendor?: MerchVendor | null;
+}
+
+export interface MerchVendor {
+    id: number;
+    user_id: number | null;
+    name: string;
+    slug: string;
+    email: string | null;
+    phone: string | null;
+    city: string | null;
+    capabilities: string[];
+    active: boolean;
+    user?: { id: number; name: string; email: string | null } | null;
+}
+
+export interface MerchRoyalty {
+    id: number;
+    order_id: number;
+    order_item_id: number;
+    photo_id: number | null;
+    owner_id: number;
+    currency: string;
+    amount_cents: number;
+    rate_percent: number;
+    status: 'pending' | 'credited' | 'reversed';
+    credited_at: string | null;
+    created_at: string;
+    owner?: { id: number; name: string };
+}
+
+export interface AdminMerchMarket extends MerchMarket {
+    id: number;
+    product_id: number;
+    unit_cost_cents: number;
+    fulfillment_provider: string;
+    provider_sku: string | null;
+    active: boolean;
+}
+
+export interface AdminMerchProduct {
+    id: number;
+    slug: string;
+    name: string;
+    tagline: string | null;
+    description: string | null;
+    category: MerchCategory;
+    mockup: MerchMockup;
+    print_x: number;
+    print_y: number;
+    print_width: number;
+    print_height: number;
+    print_px_width: number;
+    print_px_height: number;
+    featured: boolean;
+    active: boolean;
+    mockup_image_path: string | null;
+    variants: MerchVariant[];
+    market_configs: AdminMerchMarket[];
+}
+
+export type MerchReturnKind = 'refund' | 'replacement';
+export type MerchReturnStatus = 'requested' | 'approved' | 'rejected' | 'completed';
+
+export interface MerchReturn {
+    id: number;
+    order_id: number;
+    order_item_id: number | null;
+    user_id: number;
+    kind: MerchReturnKind;
+    status: MerchReturnStatus;
+    reason: string;
+    evidence: string | null;
+    admin_note: string | null;
+    replacement_order_id: number | null;
+    requested_at: string;
+    resolved_at: string | null;
+    created_at: string;
+    order?: MerchOrder;
+    user?: { id: number; name: string; email: string | null };
+}
+
+export type KycStatus = 'pending' | 'verified' | 'rejected';
+
+export interface KycProfile {
+    id: number;
+    user_id: number;
+    legal_name: string;
+    date_of_birth: string;
+    address_line: string;
+    city: string;
+    country: string;
+    id_type: string;
+    id_number: string;
+    status: KycStatus;
+    admin_note: string | null;
+    submitted_at: string;
+    reviewed_at: string | null;
+    created_at: string;
+    updated_at: string;
+    user?: { id: number; name: string; email: string | null };
 }

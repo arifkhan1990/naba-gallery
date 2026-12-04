@@ -1,4 +1,4 @@
-{$APP_DOMAIN} {
+{$APP_DOMAIN:naba-gallery.nabasolution.tech} {
     encode zstd gzip
     reverse_proxy app:8000
 
@@ -6,8 +6,11 @@
     header @immutable Cache-Control "public, max-age=31536000, immutable"
 
     header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
         X-Content-Type-Options nosniff
+        X-Frame-Options SAMEORIGIN
         Referrer-Policy strict-origin-when-cross-origin
+        Permissions-Policy "camera=(), microphone=(), geolocation=()"
         -Server
     }
 }

@@ -7,6 +7,12 @@ mod exhibition_member;
 mod exhibition_view;
 mod favorite;
 mod import_run;
+mod kyc_profile;
+mod merch_catalog;
+mod merch_design;
+mod merch_order;
+mod merch_return;
+mod merch_vendor;
 mod otp_code;
 mod ownership;
 mod payment_intent;
@@ -28,6 +34,19 @@ pub use exhibition_member::{ExhibitionMember, ExhibitionMemberFactory, Exhibitio
 pub use exhibition_view::{ExhibitionView, ExhibitionViewFactory};
 pub use favorite::{Favorite, FavoriteFactory};
 pub use import_run::{ImportRun, ImportRunFactory, ImportStatus};
+pub use kyc_profile::{KycProfile, KycProfileFactory, KycStatus};
+pub use merch_catalog::{
+    FulfillmentProvider, MerchCategory, MerchMarketConfig, MerchMarketConfigFactory, MerchMockup, MerchProduct,
+    MerchProductFactory, MerchRegion, MerchVariant, MerchVariantFactory, PrintArea,
+};
+pub use merch_design::{DesignStatus, DesignTransform, MerchDesign, MerchDesignFactory};
+pub use merch_order::{
+    FulfillmentStatus, MerchFulfillment, MerchFulfillmentEvent, MerchFulfillmentFactory, MerchOrder, MerchOrderFactory,
+    MerchOrderItem, MerchOrderStatus, MerchPaymentMethod, MerchPaymentStatus, MerchRoyalty, OrderItemSnapshot,
+    RoyaltyStatus,
+};
+pub use merch_return::{MerchReturn, MerchReturnFactory, MerchReturnKind, MerchReturnStatus};
+pub use merch_vendor::{MerchVendor, MerchVendorFactory};
 pub use otp_code::{OtpChannel, OtpCode, OtpCodeFactory, OtpPurpose};
 pub use ownership::{
     OwnershipTransfer, OwnershipTransferFactory, OwnershipTransferKind, PhotoEvent, PhotoEventFactory, PhotoEventKind,

@@ -34,6 +34,7 @@ pub struct PayoutRequest {
     #[default]
     pub status: PayoutStatus,
     pub admin_note: Option<String>,
+    pub admin_reference: Option<String>,
     pub requested_at: Timestamp,
     pub processed_at: Option<Timestamp>,
     pub created_at: Timestamp,

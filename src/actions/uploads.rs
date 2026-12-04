@@ -40,6 +40,7 @@ pub async fn store(payload: NewUpload<'_>) -> laravel::Result<Photo> {
     let processed = images::process(bytes)?;
     let config = laravel::config();
     let quality = config.section::<GalleryQuality>();
+    let merch = config.section::<crate::config::Merch>();
 
     if quality.min_upload_longest_side > 0 && processed.width.max(processed.height) < quality.min_upload_longest_side {
         return Err(invalid(
@@ -102,6 +103,9 @@ pub async fn store(payload: NewUpload<'_>) -> laravel::Result<Photo> {
             difference_hash: Some(processed.difference_hash),
             image_signature: Some(processed.image_signature),
             featured: false,
+            merch_enabled: false,
+            merch_royalty_percent: merch.royalty_percent(),
+            merch_note: None::<String>,
             import_run_id: None::<i64>,
             uploaded_by_id: Some(user.id),
         })

@@ -147,6 +147,19 @@ impl PhotoSource {
     pub fn is_member_upload(self) -> bool {
         matches!(self, PhotoSource::Upload)
     }
+
+    /// Whether the source's license allows commercial printing without a
+    /// separate permission from the photographer or institution.
+    pub fn permits_commercial_merchandise(self) -> bool {
+        matches!(
+            self,
+            PhotoSource::Picsum | PhotoSource::Cleveland | PhotoSource::Met | PhotoSource::Nasa
+        )
+    }
+
+    pub fn default_merch_royalty_percent(self) -> i32 {
+        if self.is_member_upload() { 15 } else { 0 }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -237,6 +250,13 @@ pub struct Photo {
     pub favorites_count: i64,
     pub import_run_id: Option<i64>,
     pub uploaded_by_id: Option<i64>,
+    /// Whether the photograph may be printed on physical merchandise.
+    #[default]
+    pub merch_enabled: bool,
+    /// The artist's share of a merchandise sale, as a percentage.
+    #[default]
+    pub merch_royalty_percent: i32,
+    pub merch_note: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -285,6 +305,7 @@ impl PhotoFactory {
             image_signature: None::<Vec<u8>>,
             import_run_id: None::<i64>,
             uploaded_by_id: None::<i64>,
+            merch_note: None::<String>,
         })
     }
 }

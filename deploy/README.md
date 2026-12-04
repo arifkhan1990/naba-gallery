@@ -19,7 +19,8 @@ cp .env.production.example .env.production
 
 Edit `.env.production` and set at least:
 
-- `APP_URL` and `APP_DOMAIN`
+- `APP_URL=https://naba-gallery.nabasolution.tech`
+- `APP_DOMAIN=naba-gallery.nabasolution.tech`
 - `POSTGRES_PASSWORD` and the matching password in `DATABASE_URL`
 - `ADMIN_EMAIL` and `ADMIN_PASSWORD`
 - `GALLERY_DISK` (`public` for the local volume, `s3` for object storage)
@@ -42,7 +43,7 @@ docker compose --env-file .env.production run --rm --no-deps app key:generate --
 docker compose --env-file .env.production up -d --build
 ```
 
-The `migrate` service runs first, then `app`, `queue`, and `scheduler` start. The app is available at `http://SERVER:8000`.
+The `migrate` service runs first, then `app`, `queue`, and `scheduler` start. The app is available at `http://SERVER:8000`; production traffic reaches **https://naba-gallery.nabasolution.tech** through the shared `srv-edge` proxy network and Cloudflare Tunnel.
 
 Check the logs:
 
@@ -51,17 +52,49 @@ docker compose --env-file .env.production logs -f app
 docker compose --env-file .env.production ps
 ```
 
-## 3. HTTPS with Caddy
+## 3. HTTPS and the public host
 
-Set `APP_DOMAIN` to a domain whose A/AAAA records point at the server, then start the optional Caddy service:
+Production uses the shared Naba edge: the app joins the external `srv-edge` Docker network as `srv-naba-gallery`, and the central Caddy instance proxies `naba-gallery.nabasolution.tech` to `srv-naba-gallery:8000`. Install `deploy/srv-site.caddy` as `/home/naba/server/core/caddy/sites/naba-gallery.caddy` and reload the central Caddy. Cloudflare Tunnel and wildcard DNS terminate TLS.
+
+The bundled Caddy profile is only for a standalone host where ports 80/443 are public:
 
 ```sh
 docker compose --env-file .env.production --profile https up -d
 ```
 
-Caddy requests and renews certificates automatically and proxies to `app:8000`. Ports 80 and 443 must be reachable.
+It uses `APP_DOMAIN` and requests certificates automatically.
 
-## 4. Object storage and CDN
+## 4. Merchandise and partner callbacks
+
+The production domain is used for provider callbacks and signed print files. Configure:
+
+```ini
+MERCH_GELATO_API_KEY=
+MERCH_GELATO_BASE_URL=https://order.gelatoapis.com/v4
+MERCH_PRINTFUL_API_KEY=
+MERCH_PRINTFUL_BASE_URL=https://api.printful.com
+MERCH_WEBHOOK_SECRET=<random-long-secret>
+```
+
+Partner webhooks:
+
+```text
+https://naba-gallery.nabasolution.tech/webhooks/merch/gelato?token=<secret>
+https://naba-gallery.nabasolution.tech/webhooks/merch/printful?token=<secret>
+```
+
+Payment and OAuth callbacks on the same host must be reachable from the provider:
+
+```text
+https://naba-gallery.nabasolution.tech/payments/bkash/callback
+https://naba-gallery.nabasolution.tech/payments/sslcommerz/{success,fail,cancel,ipn}
+https://naba-gallery.nabasolution.tech/payments/stripe/return
+https://naba-gallery.nabasolution.tech/payments/stripe/webhook
+```
+
+Set each variant's Gelato product UID or Printful numeric variant id in **Admin → Merch products → Variants** before enabling global checkout.
+
+## 5. Object storage and CDN
 
 Set these in `.env.production`:
 
@@ -101,7 +134,7 @@ docker compose --env-file .env.production run --rm app gallery:images:dedupe
 
 New imports and uploads write fingerprints automatically, so the cleanup is only needed for rows created before this release.
 
-## 5. Scheduled imports
+## 6. Scheduled imports
 
 The scheduler runs `SyncGallery` every 30 minutes:
 
@@ -134,7 +167,7 @@ docker compose --env-file .env.production run --rm app gallery:sync
 
 Only run one scheduler container. `on_one_runner()` protects against duplicate scheduled dispatches when using a shared cache store, which this setup does (`CACHE_STORE=database`).
 
-## 6. Updates
+## 7. Updates
 
 ```sh
 git pull
@@ -147,7 +180,7 @@ The `migrate` service runs before the new app containers become healthy. Queue w
 docker compose --env-file .env.production run --rm app gallery:images:optimize
 ```
 
-## 7. CI/CD
+## 8. CI/CD
 
 The repository has one workflow with two parts:
 
@@ -211,8 +244,13 @@ docker compose --env-file .env.production down
 
 - [ ] `APP_DEBUG=false`, strong `APP_KEY`
 - [ ] Strong database and admin passwords
-- [ ] HTTPS enabled
+- [ ] `APP_URL=https://naba-gallery.nabasolution.tech` and `APP_DOMAIN=naba-gallery.nabasolution.tech`
+- [ ] HTTPS enabled and `SESSION_SECURE_COOKIE=true`
+- [ ] `MONEY_REQUIRE_KYC=true` before real seller payouts
+- [ ] `MERCH_WEBHOOK_SECRET` set and partner webhooks configured
 - [ ] `GALLERY_DISK=s3` and a CDN for image traffic
 - [ ] Nightly Postgres backups
 - [ ] At least one `queue` worker and one `scheduler`
-- [ ] Keep the `gallery_storage` volume if `GALLERY_DISK=public`
+- [ ] Keep the `gallery_storage` and `originals_storage` volumes if using local disks
+- [ ] Back up the private `originals_storage` volume (member originals and print files)
+- [ ] Verify `/merch`, `/merchandise-policy`, `/sitemap.xml`, and `/up` on the production host

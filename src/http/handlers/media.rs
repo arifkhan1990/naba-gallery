@@ -69,7 +69,10 @@ pub async fn show(Params(path): Params<String>, auth: Auth<User>) -> laravel::Re
 }
 
 pub async fn image(Params(path): Params<String>) -> laravel::Result<Response> {
-    laravel::abort_unless(path.starts_with("photos/"), 404)?;
+    laravel::abort_unless(
+        path.starts_with("photos/") || path.starts_with("merch/previews/") || path.starts_with("merch/mockups/"),
+        404,
+    )?;
     laravel::abort_unless(!path.contains(".."), 404)?;
     laravel::abort_unless(!path.contains("/original."), 404)?;
 

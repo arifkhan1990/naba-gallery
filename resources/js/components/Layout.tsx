@@ -11,6 +11,7 @@ import {
     Menu,
     Presentation,
     Shield,
+    ShoppingBag,
     UserRound,
     Wallet,
     X,
@@ -31,6 +32,7 @@ interface Props {
 const baseNavigation = [
     { href: '/', label: 'Explore', icon: LayoutGrid },
     { href: '/exhibitions', label: 'Exhibitions', icon: Presentation },
+    { href: '/merch', label: 'Merch', icon: ShoppingBag },
     { href: '/collections', label: 'Collections', icon: Images },
     { href: '/favorites', label: 'Favorites', icon: Heart },
     { href: '/about', label: 'About', icon: Info },
@@ -44,6 +46,14 @@ export default function Layout({ children, wide = false }: Props) {
     const liveExhibitions = props.live_exhibitions_count ?? 0;
     const bidAlerts = props.bid_alerts ?? 0;
     const navigation = user ? [...baseNavigation, { href: '/my-bids', label: 'My bids', icon: Gavel }] : baseNavigation;
+    const accountNavigation = user
+        ? [
+              { href: '/studio', label: 'Studio', icon: UserRound },
+              { href: '/studio/wallet', label: 'Wallet', icon: Wallet },
+              { href: '/merch/orders', label: 'Merch orders', icon: ShoppingBag },
+              ...(props.merch_vendor ? [{ href: '/vendor/orders', label: 'Print queue', icon: LayoutGrid }] : []),
+          ]
+        : [];
     const [menuOpen, setMenuOpen] = useState(false);
 
     useEffect(() => {
@@ -110,6 +120,13 @@ export default function Layout({ children, wide = false }: Props) {
 
                         {user ? (
                             <div className="hidden items-center gap-1.5 sm:flex">
+                                <Link
+                                    href="/merch/orders"
+                                    aria-label="Merch orders"
+                                    className="flex size-9 items-center justify-center rounded-full border border-line bg-surface/70 text-muted transition hover:border-ink/30 hover:text-ink"
+                                >
+                                    <ShoppingBag className="size-4" />
+                                </Link>
                                 <Link
                                     href="/studio/wallet"
                                     aria-label="Wallet"
@@ -202,24 +219,20 @@ export default function Layout({ children, wide = false }: Props) {
                                     </Link>
                                 );
                             })}
-                            {user && (
-                                <>
+                            {accountNavigation.map((item) => {
+                                const Icon = item.icon;
+
+                                return (
                                     <Link
-                                        href="/studio"
+                                        key={item.href}
+                                        href={item.href}
                                         className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-muted transition hover:bg-panel hover:text-ink"
                                     >
-                                        <UserRound className="size-4" />
-                                        Studio
+                                        <Icon className="size-4" />
+                                        {item.label}
                                     </Link>
-                                    <Link
-                                        href="/studio/wallet"
-                                        className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-muted transition hover:bg-panel hover:text-ink"
-                                    >
-                                        <Wallet className="size-4" />
-                                        Wallet
-                                    </Link>
-                                </>
-                            )}
+                                );
+                            })}
                             {!user && (
                                 <Link
                                     href="/login"

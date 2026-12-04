@@ -30,7 +30,8 @@ These Terms incorporate the following policies, which form part of our agreement
 - the **Copyright and Takedown Policy**, which explains how we handle copyright complaints;
 - the **Auction Rules**, which govern listings, bids, settlement, and ownership transfers;
 - the **Wallet, Payments and Payouts Policy**, which governs top-ups, held funds, withdrawals, and refunds;
-- the **Exhibition Rules**, which govern exhibition rooms and co-exhibitors; and
+- the **Exhibition Rules**, which govern exhibition rooms and co-exhibitors;
+- the **Merchandise and Licensing Policy**, which governs print-on-demand products, licensing, and royalties; and
 - the **Cookie Policy**, which explains the cookies and local storage we use.
 
 If there is a conflict, the more specific policy controls for the subject it covers. Otherwise, these Terms control.
@@ -93,7 +94,11 @@ We operate the Platform. We are not the creator, author, owner, buyer, or Seller
 
 The public archive includes photographs imported from open sources such as Picsum, Openverse, Wikimedia Commons, the Cleveland Museum of Art, The Met, NASA, Flickr, and Mastodon. Each imported Work is displayed with the credit and licence metadata recorded by the source. Open licences may impose attribution, share-alike, or other conditions. You must comply with the applicable licence when you reuse an imported Work. If a licence or credit is wrong, report it to **copyright@naba.gallery** and we will review it.
 
-### 4.4 Changes and availability
+### 4.4 Merchandise
+
+A Member whose Work is licensed for merchandise may allow it to be printed on physical products. Buying a product does not transfer copyright or any commercial right in the Work. The **Merchandise and Licensing Policy** sets out who may enable a Work, the royalty rate, production and delivery, cancellations, returns, and the licence a buyer receives.
+
+### 4.5 Changes and availability
 
 We may add, change, suspend, or discontinue any part of the Services, including features, fees, payment providers, and supported countries. We aim to give reasonable notice of material changes that affect you, but we do not guarantee uninterrupted or error-free availability. We may restrict access where required by law, payment-provider rules, or security needs.
 

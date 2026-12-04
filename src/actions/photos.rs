@@ -118,6 +118,9 @@ pub async fn import_remote(
             difference_hash: Some(processed.difference_hash),
             image_signature: Some(processed.image_signature),
             featured,
+            merch_enabled: photo.source.permits_commercial_merchandise(),
+            merch_royalty_percent: photo.source.default_merch_royalty_percent(),
+            merch_note: None::<String>,
             import_run_id,
         })
         .await?;

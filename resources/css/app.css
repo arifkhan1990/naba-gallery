@@ -365,3 +365,48 @@ body {
     border: 1px solid var(--line);
     vertical-align: top;
 }
+
+.field {
+    width: 100%;
+    border-radius: 0.9rem;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    padding: 0.65rem 0.85rem;
+    font-size: 0.875rem;
+    line-height: 1.4;
+    color: var(--ink);
+    outline: none;
+    transition:
+        border-color 0.15s ease,
+        box-shadow 0.15s ease;
+}
+
+.field:focus {
+    border-color: color-mix(in oklab, var(--accent) 55%, var(--line));
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 16%, transparent);
+}
+
+.field::placeholder {
+    color: color-mix(in oklab, var(--muted) 62%, transparent);
+}
+
+.admin-field {
+    width: 100%;
+    border-radius: 0.75rem;
+    border: 1px solid rgb(255 255 255 / 0.1);
+    background: rgb(0 0 0 / 0.2);
+    padding: 0.55rem 0.7rem;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    color: rgb(244 240 232 / 0.9);
+    outline: none;
+}
+
+.admin-field:focus {
+    border-color: rgb(242 179 75 / 0.55);
+    box-shadow: 0 0 0 3px rgb(242 179 75 / 0.12);
+}
+
+.admin-field::placeholder {
+    color: rgb(255 255 255 / 0.25);
+}
